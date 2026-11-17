@@ -204,7 +204,7 @@
       this.volume = 0.7; this.brightness = 0.6; this.echo = 0.25; this.space = 0.3; this.muted = false;
       this.bpm = 90; this.bars = 2;
       this.layers = []; this.playing = false; this.recording = null; this.loopStart = 0;
-      this.current = null; this.live = null; this.onChange = null;
+      this.current = null; this.live = null; this.onChange = null; this.onPianoEvent = null;
       this.mode = 'theremin'; // 'theremin' (contínuo) ou 'piano' (teclas discretas)
       this.piano = new PianoTracker(PIANO_DEFAULTS); this.pianoKey = null;
       this.guide = {on: false, song: 'twinkle', pos: 0};
@@ -233,6 +233,7 @@
         if (this.live && this.enabled) this.live.set(null, 0);
       }
       if (this.recording) this._capture(this.current);
+      if (this.onPianoEvent) this.onPianoEvent(ev);
       this._changed();
       return ev;
     }

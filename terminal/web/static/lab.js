@@ -143,6 +143,7 @@
     lab('module', {module: view}).catch(() => {});
     if (view === 'canvas') ensureCanvas().start(); else if (canvasApp) canvasApp.stop();
     if (previous === 'music' && view !== 'music' && musicApp) musicApp.silenceLive();
+    if (previous === 'canvas' && view !== 'canvas' && S.canvasPiano && musicApp) { musicApp.silenceLive(); if (canvasApp) canvasApp.noteOff(); }
     if (view === 'intelligence' && !S.evaluation) evaluate();
     if (view === 'intelligence') setLevel(MLS.level);
     if (view === 'control') renderControl();
@@ -523,16 +524,41 @@
     $('canvas-demo').setAttribute('aria-pressed', String(S.demo.canvas));
     const serverDemo = !!(S.conn && S.conn.origin === 'DEMO');
     $('canvas-demo-banner').hidden = !(S.demo.canvas || serverDemo);
-    $('canvas-demo-banner').textContent = S.demo.canvas ? 'Demo · mouse ↕ · espaço = IR' : 'Demo · simulador';
+    $('canvas-demo-banner').textContent = S.demo.canvas ? (S.canvasPiano ? 'Demo · clique e segure (↔ tecla)' : 'Demo · mouse ↕ · espaço = IR') : 'Demo · simulador';
     $('canvas-demo-banner').title = S.demo.canvas ? 'Sinal sintético no navegador' : 'Simulador do servidor, sem sensores físicos';
+    $('canvas-piano').setAttribute('aria-pressed', String(!!S.canvasPiano));
+    const key = S.canvasPiano && musicApp ? musicApp.pianoKey : null;
+    $('canvas-note').hidden = !S.canvasPiano; $('canvas-note').textContent = `♪ ${key ? key.label : '—'}`;
   }
   for (const b of document.querySelectorAll('[data-style]')) b.addEventListener('click', () => { ensureCanvas().setStyle(b.dataset.style); renderCanvasHud(); });
   $('canvas-palette').addEventListener('click', () => { ensureCanvas().action('canvas.next_palette'); renderCanvasHud(); });
   $('canvas-freeze').addEventListener('click', () => { ensureCanvas().action('canvas.freeze'); renderCanvasHud(); });
   $('canvas-burst').addEventListener('click', () => ensureCanvas().action('canvas.burst'));
   $('canvas-fullscreen').addEventListener('click', () => { const s = $('canvas-stage'); (document.fullscreenElement ? document.exitFullscreen() : s.requestFullscreen()).catch(() => {}); });
-  $('canvas-demo').addEventListener('click', () => { S.demo.canvas = !S.demo.canvas; renderCanvasHud(); });
-  $('canvas-stage').addEventListener('pointermove', e => { if (!S.demo.canvas) return; const r = $('canvas-stage').getBoundingClientRect(); demoSignal.point((e.clientY - r.top) / r.height); });
+  $('canvas-demo').addEventListener('click', () => { S.demo.canvas = !S.demo.canvas; pianoDemo.down = false; if (S.canvasPiano && musicApp) musicApp.silenceLive(); renderCanvasHud(); });
+  /* Piano + Canvas: o teclado da mesa toca aqui (mesmo instrumento e calibração do Air Music) e
+     cada ataque vira uma onda colorida na posição da tecla; a mão continua movendo o campo. */
+  $('canvas-piano').addEventListener('click', async () => {
+    const m = ensureMusic();
+    S.canvasPiano = !S.canvasPiano; pianoSeq = null; pianoDemo.down = false;
+    if (S.canvasPiano) {
+      if (m.mode !== 'piano') { m.setMode('piano'); m.setTimbre('pluck'); savePianoPrefs(); }
+      try { if (!m.enabled) await m.enable(); } catch (error) { toast(error.message); }
+      toast('Piano no canvas: cada nota solta uma onda colorida. Calibração e teclas ficam no Air Music.');
+    } else { m.silenceLive(); if (canvasApp) canvasApp.noteOff(); }
+    renderCanvasHud();
+  });
+  $('canvas-stage').addEventListener('pointerdown', e => {
+    if (!S.demo.canvas || !S.canvasPiano || e.target.closest('.dock')) return;
+    const r = $('canvas-stage').getBoundingClientRect(); pianoDemo.frac = (e.clientX - r.left) / r.width; pianoDemo.down = true;
+  });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) $('canvas-stage').addEventListener(type, () => { if (S.canvasPiano) pianoDemo.down = false; });
+  $('canvas-stage').addEventListener('pointermove', e => {
+    if (!S.demo.canvas) return;
+    const r = $('canvas-stage').getBoundingClientRect();
+    demoSignal.point((e.clientY - r.top) / r.height);
+    if (S.canvasPiano) pianoDemo.frac = (e.clientX - r.left) / r.width;
+  });
   let demoIrSince = 0;
   document.addEventListener('keydown', e => {
     if (e.code !== 'Space' || e.repeat || !((S.view === 'canvas' && S.demo.canvas) || (S.view === 'music' && S.demo.music))) return;
@@ -562,6 +588,11 @@
     if (saved.cfg) musicApp.piano.configure(saved.cfg);
     if (saved.mode === 'piano') { musicApp.mode = 'piano'; musicApp.setTimbre('pluck'); }
     syncPianoInputs();
+    musicApp.onPianoEvent = ev => {
+      if (S.view !== 'canvas' || !S.canvasPiano || !canvasApp) return;
+      if (ev.type === 'attack') canvasApp.noteHit(ev.key.index, musicApp.piano.cfg.keys); else canvasApp.noteOff();
+      renderCanvasHud();
+    };
     return musicApp;
   }
   function renderMusic() {
@@ -657,9 +688,9 @@
   });
   for (const type of ['pointerup', 'pointerleave', 'pointercancel']) $('pitch-canvas').addEventListener(type, () => { pianoDemo.down = false; });
   let pianoSeq = null, pianoDemoAt = 0;
-  function feedPiano(now) {
+  function feedPiano(now, demo) {
     const m = musicApp;
-    if (S.demo.music) {
+    if (demo) {
       pianoSeq = null;
       if (now - pianoDemoAt < 70) return; // mesma cadência da ESP32
       pianoDemoAt = now;
@@ -954,10 +985,11 @@
     }
     if (S.view === 'music') {
       const m = ensureMusic();
-      if (m.mode === 'piano') { feedPiano(now); drawPiano(m); if (now - (S._pianoHudAt || 0) > 250) { S._pianoHudAt = now; renderPianoPanel(m); } }
+      if (m.mode === 'piano') { feedPiano(now, S.demo.music); drawPiano(m); if (now - (S._pianoHudAt || 0) > 250) { S._pianoHudAt = now; renderPianoPanel(m); } }
       else { const input = currentInput('music'); m.input(input); drawPitch(input); }
       drawLoopRing();
-    } else pianoSeq = null;
+    } else if (S.view === 'canvas' && S.canvasPiano) feedPiano(now, S.demo.canvas);
+    else pianoSeq = null;
     if (S.view === 'intelligence' && MLS.level === 'live' && now - lastIntelDraw > 66) {
       lastIntelDraw = now;
       IL.drawChart($('intel-chart'), S.frames, S.events, S.lab && S.lab.store.settings);

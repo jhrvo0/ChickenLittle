@@ -35,6 +35,16 @@ O guia **Brilha, brilha, estrelinha** mostra a sequência de notas, sublinha a p
 tecla esperada com um ponto laranja; ele avança só quando a tecla certa é tocada.
 A música usa Dó, Ré, Mi, Fá, Sol e Lá (cabe nas 8 teclas padrão).
 
+## Piano no Motion Canvas
+
+No **Motion Canvas**, o botão **Piano** (barra inferior) liga o mesmo teclado da mesa ali dentro:
+mesmo instrumento, mesma calibração e mesmo som do Air Music (ligar o botão já põe o Air Music no
+modo Piano e ativa o áudio). Cada ataque solta ondas e um brilho na posição horizontal da tecla,
+com uma cor por nota (Dó vermelho, Ré laranja, Mi amarelo… Si violeta; o Dó′ repete a cor do Dó com
+onda mais rápida). As partículas próximas são empurradas e o brilho dura enquanto a nota soa. A
+distância continua movendo o campo como antes. O nome da nota aparece no canto superior. Na demo
+do navegador, clique e segure na tela: a posição horizontal escolhe a tecla.
+
 ## Calibração com o sensor real
 
 1. Deite o HC-SR04 na borda da mesa, apontando ao longo dela, **erguido 3–5 cm** (ou levemente

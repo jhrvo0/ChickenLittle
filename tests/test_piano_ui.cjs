@@ -101,3 +101,23 @@ test('AirMusic no modo Piano: entrada contínua é ignorada e frames brutos toca
   m.setMode('theremin');
   assert.equal(m.mode, 'theremin'); assert.equal(m.piano.active, null);
 });
+
+test('Piano + Canvas: cada nota tem cor própria e posição no centro da tecla', () => {
+  const ctx = {console, performance: {now: () => 0}, Math, Number, JSON, Object, Array, String, Float32Array};
+  ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('terminal/web/static/canvas.js', 'utf8'), ctx, {filename: 'canvas.js'});
+  const {noteVisual, NOTE_COLORS} = ctx.MotionCanvasLib;
+  assert.equal(new Set(NOTE_COLORS.map(c => c.join())).size, 7, 'Dó..Si com cores diferentes');
+  const first = plain(noteVisual(0, 8)), last = plain(noteVisual(7, 8));
+  assert.equal(first.x, 0.0625); assert.equal(last.x, 0.9375);
+  assert.deepEqual(last.color, first.color, 'Dó′ repete a cor do Dó');
+  assert.equal(last.octave, 1);
+  assert.equal(plain(noteVisual(99, 8)).x, 0.9375, 'índice fora do teclado é limitado');
+});
+
+test('AirMusic avisa cada ataque e soltura do Piano (é o que o canvas escuta)', () => {
+  const m = new ML.AirMusic(), seen = [];
+  m.setMode('piano'); m.onPianoEvent = ev => seen.push(`${ev.type}:${ev.key.index}`);
+  for (const d of [12, 12, 12, null, null, 18, 18]) m.pianoInput(d);
+  assert.deepEqual(seen, ['attack:2', 'release:2', 'attack:4']);
+});

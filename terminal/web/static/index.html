@@ -220,7 +220,7 @@
       <div class="canvas-stage" id="canvas-stage">
         <canvas id="art" aria-label="Arte generativa controlada pela distância da mão"></canvas>
         <div class="canvas-meta">
-          <span id="canvas-style-name">Campo</span><span id="canvas-palette-name">Aurora</span><span id="canvas-fps">— fps</span><span id="canvas-count">—</span>
+          <span id="canvas-style-name">Campo</span><span id="canvas-palette-name">Aurora</span><span id="canvas-fps">— fps</span><span id="canvas-count">—</span><span id="canvas-note" class="canvas-note" hidden>♪ —</span>
         </div>
         <div class="tag demo canvas-demo-banner" id="canvas-demo-banner" hidden>Demo</div>
         <div class="canvas-empty" id="canvas-empty" hidden><span class="flatline" aria-hidden="true"></span>Sem sinal da ESP32</div>
@@ -238,6 +238,7 @@
             <button class="tool" id="canvas-fullscreen" type="button" title="Tela cheia" aria-label="Tela cheia"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg></button>
           </div>
           <div class="hud-group">
+            <button class="demo-toggle" id="canvas-piano" type="button" aria-pressed="false" title="Toca o teclado da mesa (modo Piano do Air Music) e a arte reage a cada nota">Piano</button>
             <button class="demo-toggle" id="canvas-demo" type="button" aria-pressed="false" title="Sinal sintético: mouse na vertical, espaço = IR">Demo</button>
           </div>
         </div>
