@@ -53,7 +53,10 @@ do navegador, clique e segure na tela: a posição horizontal escolhe a tecla.
 3. Ponha a mão (palma voltada para o sensor, dedos juntos) onde quer o **centro do Dó** e clique
    em **Calibrar: mão no centro do Dó**. A 1ª tecla passa a começar meia tecla antes da mão.
    Também dá para ajustar **1ª tecla** e **Largura da tecla** nos controles deslizantes.
-4. O painel mostra as **Marcas da régua** (bordas das teclas em cm a partir do sensor). Marque-as
+4. Para o teclado de papel, imprima [impressao/teclado_piano_a4.pdf](impressao/teclado_piano_a4.pdf)
+   em A4 deitada e **tamanho real (100%)**; confira a barra de 10 cm com uma régua. Para outra
+   calibração: `python docs/impressao/gerar_teclado_a4.py --inicio 5 --largura 3 --teclas 8`.
+   Sem impressora, o painel mostra as **Marcas da régua** (bordas das teclas em cm a partir do sensor). Marque-as
    numa régua ou numa tira de papel na mesa e escreva os nomes das notas entre as marcas.
 5. Passe a mão devagar sobre cada tecla e confira no teclado da tela que a tecla destacada bate com
    a marca. Se a leitura "Mão: … cm" oscilar mais de ~1 cm parada, aumente a **Histerese** (até
