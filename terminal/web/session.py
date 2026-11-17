@@ -48,6 +48,7 @@ PET_DISPLAY_NAME = "Piu-piu"
 # pode executar depois (repetir o clique duplicaria alimentação ou RESET).
 MAX_QUEUED_JOBS = 8
 ACTION_TIMEOUT_S = 3.0
+SENSOR_PERIODS_MS = (50, 60, 70)
 
 _COMMAND_NAMES = {
     "FEED": "alimentar", "PLAY": "brincar", "REST": "descansar", "HEAL": "cuidar da saúde",
@@ -121,6 +122,7 @@ class MotionPetSession:
         self._event_id = 0
         self._trajectory: deque = deque(maxlen=240)
         self._history: deque = deque(maxlen=90)
+        self._demo_period_s = .07
         self._thread = threading.Thread(target=self._run, daemon=True, name="motionpet-usb")
         self._thread.start()
 
@@ -261,6 +263,15 @@ class MotionPetSession:
                 if not self._live_locked():
                     raise ValueError("Conecte a ESP32 e aguarde as leituras antes de gravar.")
                 engine.recorder.start(payload.get("participant"), self._origin, repeats=payload.get("repeats", 3))
+            elif cmd == "sensor_period":
+                # Período de amostragem do HC-SR04 (comando de bancada `PERIOD n` do firmware).
+                # Abaixo de 50 ms o eco residual de uma leitura pode cair na seguinte.
+                value = payload.get("period_ms")
+                if isinstance(value, bool) or not isinstance(value, int) or value not in SENSOR_PERIODS_MS:
+                    raise ValueError("Período inválido (use 50, 60 ou 70 ms).")
+                if self._client is None:
+                    raise ValueError("Conecte a ESP32 (ou a demonstração) antes de mudar o período.")
+                self._enqueue(("period", value, None))
             elif cmd == "record_stop":
                 engine.recorder.abort("Gravação interrompida pelo usuário (nada foi salvo).")
             else:
@@ -310,6 +321,7 @@ class MotionPetSession:
         self._frames = 0
         self._history.clear()
         self._trajectory.clear()
+        self._demo_period_s = .07
         self.engine.reset("NONE")
 
     def _open(self, port: str) -> None:
@@ -492,6 +504,16 @@ class MotionPetSession:
                         self._close_locked()
                         self._status, self._origin = "disconnected", "NONE"
                         self._message = "USB desconectada do aplicativo."
+                elif job == "period":
+                    with self._lock:
+                        if self._client is not None:
+                            try:
+                                self._client.endpoint.write_line(f"PERIOD {int(payload)}")
+                                if self._node is not None:
+                                    self._demo_period_s = int(payload) / 1000
+                                self._event(f"Período do sensor pedido: {int(payload)} ms.", "info")
+                            except Exception as exc:  # falha de escrita aparece no histórico, sem derrubar o laço
+                                self._event(f"Não foi possível mudar o período: {exc}", "error")
                 elif job == "action":
                     ticket = payload
                     # Ação vencida (o HTTP já desistiu) ou abandonada não executa.
@@ -511,7 +533,7 @@ class MotionPetSession:
                                 if self._experience == "lab":
                                     self._demo_choreography()
                                 self._node.step()
-                                next_demo = now + .07
+                                next_demo = now + self._demo_period_s
                             pet_before = client.pet_state
                             # Frames de sensor são tratados um a um por `_on_sensor_frame`.
                             # Payload inválido é descartado dentro do cliente; só falha do

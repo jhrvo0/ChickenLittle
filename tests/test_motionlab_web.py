@@ -128,3 +128,24 @@ def test_evaluate_without_real_sessions_is_pending_and_synthetic_is_flagged(lab_
 def test_engine_is_injectable_for_offline_tests(tmp_path):
     engine = MotionEngine(store=ProfileStore(None), key_sender=RecordingKeySender(), recognizers={}, data_root=tmp_path)
     assert engine.snapshot()["store"]["settings"]["driver"] == "rules"
+
+
+def test_sensor_period_command_is_validated_and_reaches_the_device(lab_web):
+    # Sem conexão não há para quem mandar; valores fora da lista (inclusive < 50 ms) são recusados.
+    with pytest.raises(HTTPError) as err:
+        lab(lab_web, cmd="sensor_period", period_ms=50)
+    assert err.value.code == 400
+    lab_web.request("/api/connect", {"port": "DEMO"})
+    eventually(lambda: lab_web.request("/api/live"), lambda s: s["connection"]["live"])
+    for bad in (40, 55, "50", True, None):
+        with pytest.raises(HTTPError) as err:
+            lab(lab_web, cmd="sensor_period", period_ms=bad)
+        assert err.value.code == 400
+    lab(lab_web, cmd="sensor_period", period_ms=50)
+    session = lab_web.server.session
+    eventually(lambda: session._node.sample_period_ms if session._node else None, lambda v: v == 50)
+    # O simulador recebeu `PERIOD 50` pela "USB": os novos frames saem espaçados de 50 ms.
+    cursor = lab_web.request("/api/live")["frame_seq"]
+    live = eventually(lambda: lab_web.request(f"/api/live?f={cursor + 2}&e=0"), lambda s: len(s["frames"]) >= 3)
+    steps = {b["ts"] - a["ts"] for a, b in zip(live["frames"], live["frames"][1:])}
+    assert steps == {50}

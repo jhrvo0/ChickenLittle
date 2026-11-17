@@ -34,6 +34,7 @@ As capturas mostram [Início](docs/capturas-motionlab/01-inicio-demo.jpg), [sina
 
 - **Motion Control:** perfis associam gestos a ações internas ou a teclas de um catálogo limitado. Ações no sistema começam desativadas e dependem de habilitação explícita.
 - **Motion Canvas e Air Music:** animações e sons respondem à distância; o sensor IR também oferece interações discretas.
+- **Air Music · Piano:** teclas de 3 cm marcadas na mesa (Dó, Ré, Mi…); cada tecla toca uma vez, com histerese nas bordas e calibração na interface. Veja [modo Piano e calibração](docs/motionlab_air_music_piano.md).
 - **Air Slides:** apresentação integrada ou envio de teclas para a janela em foco.
 - **Motion Intelligence:** sinais, comparação de reconhecedores, coleta e resultados de inferência e avaliação, com indicação de origem e disponibilidade.
 
