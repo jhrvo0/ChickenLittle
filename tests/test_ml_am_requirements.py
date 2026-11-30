@@ -124,6 +124,15 @@ def test_linear_baseline_has_its_own_memory_estimate():
     assert estimate_esp32_memory(model)["estimated_esp32_flash_bytes"] == (4 * 11 + 4 + 2 * 11) * 4
 
 
+def test_knn_memory_estimate_counts_the_stored_training_set():
+    from ml.evaluation.metrics import estimate_esp32_memory
+    model = build_candidate_models(replace(FAST, knn_n_neighbors=3))["knn"]
+    X = [[float(i + c) for i in range(11)] for c in range(4)] * 6     # 24 exemplos
+    model.fit(X, [0, 1, 2, 3] * 6)
+    # 24 exemplos × 11 features em float32, 1 byte de rótulo por exemplo e os parâmetros do scaler.
+    assert estimate_esp32_memory(model)["estimated_esp32_flash_bytes"] == 24 * 11 * 4 + 24 + 2 * 11 * 4
+
+
 def test_root_compose_runs_whole_stack_with_one_command():
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "docker compose up --build" in text and "- ops/mlops/compose.yaml" in text

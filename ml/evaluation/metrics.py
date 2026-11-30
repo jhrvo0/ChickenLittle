@@ -93,6 +93,19 @@ def estimate_esp32_memory(
             "estimated_esp32_sram_bytes": int(len(class_names) * 4 + 64),
         }
 
+    # 6. KNN, direto ou em Pipeline: a inferência exige guardar todo o conjunto de treino
+    knn = estimator.named_steps.get("knn") if hasattr(estimator, "named_steps") else estimator
+    if knn is not None and hasattr(knn, "n_samples_fit_"):
+        n_features = len(FEATURE_NAMES)
+        n_samples = int(knn.n_samples_fit_)
+        # Exemplos em float32, um rótulo de 1 byte por exemplo e os parâmetros do scaler
+        flash_bytes = int(n_samples * n_features * 4 + n_samples + 2 * n_features * 4)
+        return {
+            "serialized_bytes": serialized_bytes,
+            "estimated_esp32_flash_bytes": flash_bytes,
+            "estimated_esp32_sram_bytes": int(knn.n_neighbors * 8 + 128),
+        }
+
     # Estimativa genérica de contingência
     return {
         "serialized_bytes": serialized_bytes,
