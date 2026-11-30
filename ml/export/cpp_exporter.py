@@ -32,7 +32,17 @@ class ExportMetadata:
 
 
 def _format_float_c(val: float) -> str:
-    return f"{float(val):.8e}f"
+    """Literal `float` de C com o valor já arredondado para float32.
+
+    Formatar o float64 direto pode gerar um literal abaixo do menor float32 (ex.: `7e-53f`), que
+    o GCC recusa com `-Werror` ("floating constant truncated to zero"). O compilador faria o mesmo
+    arredondamento; nove dígitos significativos reproduzem o float32 exato.
+    """
+    with np.errstate(over="ignore", under="ignore"):
+        as_float32 = float(np.float32(val))
+    if not np.isfinite(as_float32):
+        raise ValueError(f"Valor fora do intervalo de float32 no modelo exportado: {val!r}")
+    return f"{as_float32:.8e}f"
 
 
 def _extract_single_tree_arrays(
