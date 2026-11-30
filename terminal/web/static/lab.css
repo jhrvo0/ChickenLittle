@@ -259,6 +259,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radiu
 .dock .demo-toggle[aria-pressed="true"]{color:var(--ml);border-color:var(--ml);background:var(--ml-dim)}
 .canvas-meta{position:absolute;left:var(--gutter);top:24px;display:flex;gap:18px;font:500 10.5px/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:rgba(236,235,230,.38)}
 .canvas-meta span:first-child{color:rgba(236,235,230,.75)}
+.canvas-meta .canvas-note{color:rgba(236,235,230,.9);letter-spacing:.06em}
 .canvas-demo-banner{position:absolute;right:var(--gutter);top:20px;background:rgba(10,10,12,.6)}
 .canvas-empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;color:var(--ink-3);font:500 10.5px/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;pointer-events:none}
 .flatline{display:block;width:240px;height:1px;background:repeating-linear-gradient(90deg,var(--ink-3) 0 6px,transparent 6px 12px)}
@@ -272,6 +273,14 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radiu
 .note-block h2{margin:10px 0 0;font:300 clamp(80px,9vw,128px)/.85 var(--f-num);letter-spacing:-.02em;color:var(--ink);min-width:3ch;font-variant-numeric:tabular-nums}
 .music-status{display:flex;gap:18px;align-items:center;margin-top:14px;font:400 12px/1 var(--f-num);color:var(--ink-3);letter-spacing:.04em}
 .pitch-canvas{width:100%;height:240px;display:block;cursor:crosshair}
+.music-head .segmented{margin-right:4px}
+.piano-guide{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}
+.guide-notes{font:400 13px/1.6 var(--f-num);color:var(--ink-3);letter-spacing:.02em}
+.guide-notes b{color:var(--ink);font-weight:500;text-decoration:underline;text-underline-offset:4px}
+.guide-notes .done{color:var(--ink-4)}
+.piano-cal{margin-top:20px;padding-top:16px;border-top:1px solid var(--line-2)}
+.piano-cal .btn{margin-top:10px;width:100%}
+.piano-cal select{width:100%}
 .sound-panel{grid-column:2;grid-row:1/3;border-top:0;padding-top:4px}
 .sound-panel .chip-row .chip{min-height:28px;padding:0 11px}
 .looper-panel{grid-column:1;display:grid;grid-template-columns:160px minmax(0,1fr);gap:36px;align-items:start;margin-top:24px}

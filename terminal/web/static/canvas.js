@@ -24,6 +24,14 @@
 
   function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 
+  // Cor de cada nota da escala (Dó..Si), em arco-íris: Dó vermelho … Si violeta.
+  const NOTE_COLORS = [[232, 96, 88], [236, 150, 80], [236, 205, 110], [143, 207, 120], [110, 200, 200], [110, 150, 232], [170, 130, 236]];
+  /** Cor e posição horizontal (0..1, centro da tecla) de uma nota do Piano (pura, testável). */
+  function noteVisual(index, keys) {
+    const n = Math.max(1, keys | 0), i = Math.min(n - 1, Math.max(0, index | 0));
+    return {color: NOTE_COLORS[i % 7], x: (i + 0.5) / n, octave: Math.floor(i / 7)};
+  }
+
   class MotionCanvas {
     constructor(canvas) {
       this.canvas = canvas;
@@ -38,6 +46,7 @@
       this.input = {position: null, velocity: 0, ir: false};
       this.pos = 0.5; this.posVel = 0; this.presence = 0; this.irGlow = 0;
       this.rings = []; this.pulseClock = 0; this.t = 0;
+      this.glow = null; // brilho da última nota do Piano: {x, color, alpha, sustain}
       this.frameMs = 16; this.fps = 60; this._fpsAcc = 0; this._fpsN = 0; this._fpsT = 0;
       this.onStats = null;
       this._loop = this._loop.bind(this);
@@ -85,6 +94,19 @@
       }
       this.rings.push({r: 10, speed: 9 * this.dpr, width: 6 * this.dpr, alpha: 1, color: 3});
     }
+    /** Nota do Piano: onda na posição da tecla, empurrão nas partículas e brilho que dura enquanto a nota soa. */
+    noteHit(index, keys, level = 1) {
+      const w = this.canvas.width, h = this.canvas.height, v = noteVisual(index, keys);
+      const cx = v.x * w, cy = h / 2, k = 6 * this.dpr * level;
+      for (let i = 0; i < this.count; i++) {
+        const dx = this.px[i] - cx, dy = this.py[i] - cy, d = Math.hypot(dx, dy) + 1;
+        if (d < Math.min(w, h) * 0.45) { const f = k * (1 - d / (Math.min(w, h) * 0.45)) * (0.6 + this.seed[i]); this.vx[i] += dx / d * f; this.vy[i] += dy / d * f; }
+      }
+      this.rings.push({r: 8 * this.dpr, speed: (6 + 2 * v.octave) * this.dpr, width: 5 * this.dpr, alpha: 1, rgb: v.color, cx, cy});
+      this.rings.push({r: 2 * this.dpr, speed: 3.5 * this.dpr, width: 2 * this.dpr, alpha: 0.8, rgb: v.color, cx, cy});
+      this.glow = {x: cx, color: v.color, alpha: 1, sustain: true};
+    }
+    noteOff() { if (this.glow) this.glow.sustain = false; }
     _clear() { this.ctx.globalCompositeOperation = 'source-over'; this.ctx.fillStyle = '#08080a'; this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
     start() { if (!this.running) { this.running = true; this._last = performance.now(); requestAnimationFrame(this._loop); } }
     stop() { this.running = false; }
@@ -116,6 +138,7 @@
       const speed = Math.min(1, Math.abs(inp.velocity || 0) / 80);
       this.energy = this.presence * (0.25 + 0.75 * (1 - this.pos)) + 0.6 * speed * this.presence;
       for (const ring of this.rings) { ring.r += ring.speed * dt * 60; ring.alpha -= dt * 0.55; }
+      if (this.glow) { this.glow.alpha -= dt * (this.glow.sustain ? 0.12 : 1.6); if (this.glow.alpha <= 0.02) this.glow = null; }
       this.rings = this.rings.filter(r => r.alpha > 0);
     }
 
@@ -130,6 +153,13 @@
       else if (id === 'waves') this._waves(ctx, w, h);
       else this._pulse(ctx, w, h);
       this._rings(ctx, w, h);
+      this._glow(ctx, w, h);
+    }
+    _glow(ctx, w, h) {
+      const g = this.glow; if (!g) return;
+      const r = Math.min(w, h) * 0.32, grad = ctx.createRadialGradient(g.x, h / 2, 0, g.x, h / 2, r);
+      grad.addColorStop(0, rgba(g.color, 0.22 * Math.max(0.25, g.alpha))); grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(g.x, h / 2, r, 0, Math.PI * 2); ctx.fill();
     }
     _particles(ctx, binOf) {
       const cols = this.palette.colors, size = 1.6 * this.dpr, alpha = 0.55 + 0.35 * this.presence;
@@ -203,8 +233,8 @@
     _rings(ctx, w, h) {
       const cx = w / 2, cy = h / 2, cols = this.palette.colors;
       for (const ring of this.rings) {
-        ctx.strokeStyle = rgba(cols[ring.color], Math.max(0, ring.alpha));
-        ctx.lineWidth = ring.width; ctx.beginPath(); ctx.arc(cx, cy, ring.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = rgba(ring.rgb || cols[ring.color], Math.max(0, ring.alpha));
+        ctx.lineWidth = ring.width; ctx.beginPath(); ctx.arc(ring.cx === undefined ? cx : ring.cx, ring.cy === undefined ? cy : ring.cy, ring.r, 0, Math.PI * 2); ctx.stroke();
       }
     }
   }
@@ -222,5 +252,5 @@
     }
   }
 
-  globalThis.MotionCanvasLib = {MotionCanvas, DemoSignal, PALETTES, STYLES, spring};
+  globalThis.MotionCanvasLib = {MotionCanvas, DemoSignal, PALETTES, STYLES, spring, NOTE_COLORS, noteVisual};
 })();

@@ -220,7 +220,7 @@
       <div class="canvas-stage" id="canvas-stage">
         <canvas id="art" aria-label="Arte generativa controlada pela distância da mão"></canvas>
         <div class="canvas-meta">
-          <span id="canvas-style-name">Campo</span><span id="canvas-palette-name">Aurora</span><span id="canvas-fps">— fps</span><span id="canvas-count">—</span>
+          <span id="canvas-style-name">Campo</span><span id="canvas-palette-name">Aurora</span><span id="canvas-fps">— fps</span><span id="canvas-count">—</span><span id="canvas-note" class="canvas-note" hidden>♪ —</span>
         </div>
         <div class="tag demo canvas-demo-banner" id="canvas-demo-banner" hidden>Demo</div>
         <div class="canvas-empty" id="canvas-empty" hidden><span class="flatline" aria-hidden="true"></span>Sem sinal da ESP32</div>
@@ -238,6 +238,7 @@
             <button class="tool" id="canvas-fullscreen" type="button" title="Tela cheia" aria-label="Tela cheia"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg></button>
           </div>
           <div class="hud-group">
+            <button class="demo-toggle" id="canvas-piano" type="button" aria-pressed="false" title="Toca o teclado da mesa (modo Piano do Air Music) e a arte reage a cada nota">Piano</button>
             <button class="demo-toggle" id="canvas-demo" type="button" aria-pressed="false" title="Sinal sintético: mouse na vertical, espaço = IR">Demo</button>
           </div>
         </div>
@@ -255,21 +256,42 @@
               <div class="music-status"><span id="music-freq">— Hz</span><span id="music-gate">Sem mão</span><span id="music-demo" class="tag demo" hidden>Demo</span></div>
             </div>
             <div class="head-actions">
+              <div class="segmented" role="radiogroup" aria-label="Modo do instrumento">
+                <button type="button" role="radio" data-music-mode="theremin" aria-checked="true" title="Nota contínua pela posição da mão">Teremim</button>
+                <button type="button" role="radio" data-music-mode="piano" aria-checked="false" title="Teclas de 3 cm na mesa; a nota toca uma vez por tecla">Piano</button>
+              </div>
               <button class="btn ghost demo-toggle" id="music-demo-toggle" type="button" aria-pressed="false" title="Sinal sintético: mouse na horizontal, espaço = IR">Demo</button>
               <button class="btn primary" id="audio-toggle" type="button">Ativar áudio</button>
             </div>
           </header>
           <canvas id="pitch-canvas" class="pitch-canvas" aria-label="Escala e posição da mão"></canvas>
+          <div class="piano-guide" id="piano-guide" data-mode="piano" hidden>
+            <button class="btn ghost" id="guide-toggle" type="button" aria-pressed="false">Guia: Brilha, brilha, estrelinha</button>
+            <span id="guide-notes" class="guide-notes"></span>
+          </div>
         </section>
 
         <aside class="panel sound-panel">
           <span class="eyebrow">Som</span>
           <div class="field"><span class="label">Timbre</span><div class="chip-row" id="timbres"></div></div>
-          <div class="field two">
+          <div class="field two" data-mode="theremin">
             <label>Escala<select id="scale"></select></label>
             <label>Tônica<select id="root"></select></label>
           </div>
-          <div class="field range"><label for="octaves">Extensão <output id="octaves-out">2 oitavas</output></label><input type="range" id="octaves" min="1" max="3" step="1" value="2"></div>
+          <div class="field range" data-mode="theremin"><label for="octaves">Extensão <output id="octaves-out">2 oitavas</output></label><input type="range" id="octaves" min="1" max="3" step="1" value="2"></div>
+          <div class="piano-cal" data-mode="piano" hidden>
+            <span class="eyebrow">Teclado na mesa</span>
+            <p class="hint" id="piano-hand">Mão: — · leitura bruta</p>
+            <button class="btn ghost" id="piano-calibrate" type="button" title="Ponha a mão no centro da tecla Dó e clique">Calibrar: mão no centro do Dó</button>
+            <div class="field range"><label for="piano-start">1ª tecla (Dó) a <output id="piano-start-out">5,0 cm</output></label><input type="range" id="piano-start" min="2" max="40" step="0.5" value="5"></div>
+            <div class="field range"><label for="piano-width">Largura da tecla <output id="piano-width-out">3,0 cm</output></label><input type="range" id="piano-width" min="1.5" max="6" step="0.5" value="3"></div>
+            <div class="field range"><label for="piano-keys">Teclas <output id="piano-keys-out">8</output></label><input type="range" id="piano-keys" min="5" max="15" step="1" value="8"></div>
+            <div class="field range"><label for="piano-hyst">Histerese na borda <output id="piano-hyst-out">0,6 cm</output></label><input type="range" id="piano-hyst" min="0" max="1.5" step="0.1" value="0.6"></div>
+            <div class="field range"><label for="piano-confirm">Confirmação <output id="piano-confirm-out">2 leituras</output></label><input type="range" id="piano-confirm" min="1" max="4" step="1" value="2"></div>
+            <div class="field range"><label for="piano-release">Soltar após <output id="piano-release-out">2 leituras</output></label><input type="range" id="piano-release" min="1" max="5" step="1" value="2"></div>
+            <div class="field"><label>Período do sensor<select id="sensor-period"><option value="50">50 ms (~20 Hz)</option><option value="60">60 ms (~17 Hz)</option><option value="70" selected>70 ms (padrão)</option></select></label><span class="hint" id="sensor-period-measured">medido: —</span></div>
+            <p class="hint">Marcas da régua (cm do sensor): <span id="piano-marks">—</span></p>
+          </div>
           <div class="field range"><label for="volume">Volume <output id="volume-out">70%</output></label><input type="range" id="volume" min="0" max="1" step="0.01" value="0.7"></div>
           <div class="field range"><label for="brightness">Brilho <output id="brightness-out">60%</output></label><input type="range" id="brightness" min="0" max="1" step="0.01" value="0.6"></div>
           <div class="field range"><label for="echo">Eco <output id="echo-out">25%</output></label><input type="range" id="echo" min="0" max="0.8" step="0.01" value="0.25"></div>

@@ -143,6 +143,7 @@
     lab('module', {module: view}).catch(() => {});
     if (view === 'canvas') ensureCanvas().start(); else if (canvasApp) canvasApp.stop();
     if (previous === 'music' && view !== 'music' && musicApp) musicApp.silenceLive();
+    if (previous === 'canvas' && view !== 'canvas' && S.canvasPiano && musicApp) { musicApp.silenceLive(); if (canvasApp) canvasApp.noteOff(); }
     if (view === 'intelligence' && !S.evaluation) evaluate();
     if (view === 'intelligence') setLevel(MLS.level);
     if (view === 'control') renderControl();
@@ -168,7 +169,9 @@
       if (/Reabra a página/.test(error.message) && !S._keyWarned) { S._keyWarned = true; toast('O servidor do MotionLab foi reiniciado. Recarregue a página (F5).'); }
       renderConnection();
     } finally {
-      setTimeout(liveLoop, document.hidden ? 1000 : 70);
+      // No Piano cada frame bruto vira nota: buscar a cada ~30 ms corta até 40 ms de atraso.
+      const piano = S.view === 'music' && musicApp && musicApp.mode === 'piano';
+      setTimeout(liveLoop, document.hidden ? 1000 : piano ? 30 : 70);
     }
   }
   async function labLoop() {
@@ -521,16 +524,41 @@
     $('canvas-demo').setAttribute('aria-pressed', String(S.demo.canvas));
     const serverDemo = !!(S.conn && S.conn.origin === 'DEMO');
     $('canvas-demo-banner').hidden = !(S.demo.canvas || serverDemo);
-    $('canvas-demo-banner').textContent = S.demo.canvas ? 'Demo · mouse ↕ · espaço = IR' : 'Demo · simulador';
+    $('canvas-demo-banner').textContent = S.demo.canvas ? (S.canvasPiano ? 'Demo · clique e segure (↔ tecla)' : 'Demo · mouse ↕ · espaço = IR') : 'Demo · simulador';
     $('canvas-demo-banner').title = S.demo.canvas ? 'Sinal sintético no navegador' : 'Simulador do servidor, sem sensores físicos';
+    $('canvas-piano').setAttribute('aria-pressed', String(!!S.canvasPiano));
+    const key = S.canvasPiano && musicApp ? musicApp.pianoKey : null;
+    $('canvas-note').hidden = !S.canvasPiano; $('canvas-note').textContent = `♪ ${key ? key.label : '—'}`;
   }
   for (const b of document.querySelectorAll('[data-style]')) b.addEventListener('click', () => { ensureCanvas().setStyle(b.dataset.style); renderCanvasHud(); });
   $('canvas-palette').addEventListener('click', () => { ensureCanvas().action('canvas.next_palette'); renderCanvasHud(); });
   $('canvas-freeze').addEventListener('click', () => { ensureCanvas().action('canvas.freeze'); renderCanvasHud(); });
   $('canvas-burst').addEventListener('click', () => ensureCanvas().action('canvas.burst'));
   $('canvas-fullscreen').addEventListener('click', () => { const s = $('canvas-stage'); (document.fullscreenElement ? document.exitFullscreen() : s.requestFullscreen()).catch(() => {}); });
-  $('canvas-demo').addEventListener('click', () => { S.demo.canvas = !S.demo.canvas; renderCanvasHud(); });
-  $('canvas-stage').addEventListener('pointermove', e => { if (!S.demo.canvas) return; const r = $('canvas-stage').getBoundingClientRect(); demoSignal.point((e.clientY - r.top) / r.height); });
+  $('canvas-demo').addEventListener('click', () => { S.demo.canvas = !S.demo.canvas; pianoDemo.down = false; if (S.canvasPiano && musicApp) musicApp.silenceLive(); renderCanvasHud(); });
+  /* Piano + Canvas: o teclado da mesa toca aqui (mesmo instrumento e calibração do Air Music) e
+     cada ataque vira uma onda colorida na posição da tecla; a mão continua movendo o campo. */
+  $('canvas-piano').addEventListener('click', async () => {
+    const m = ensureMusic();
+    S.canvasPiano = !S.canvasPiano; pianoSeq = null; pianoDemo.down = false;
+    if (S.canvasPiano) {
+      if (m.mode !== 'piano') { m.setMode('piano'); m.setTimbre('pluck'); savePianoPrefs(); }
+      try { if (!m.enabled) await m.enable(); } catch (error) { toast(error.message); }
+      toast('Piano no canvas: cada nota solta uma onda colorida. Calibração e teclas ficam no Air Music.');
+    } else { m.silenceLive(); if (canvasApp) canvasApp.noteOff(); }
+    renderCanvasHud();
+  });
+  $('canvas-stage').addEventListener('pointerdown', e => {
+    if (!S.demo.canvas || !S.canvasPiano || e.target.closest('.dock')) return;
+    const r = $('canvas-stage').getBoundingClientRect(); pianoDemo.frac = (e.clientX - r.left) / r.width; pianoDemo.down = true;
+  });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) $('canvas-stage').addEventListener(type, () => { if (S.canvasPiano) pianoDemo.down = false; });
+  $('canvas-stage').addEventListener('pointermove', e => {
+    if (!S.demo.canvas) return;
+    const r = $('canvas-stage').getBoundingClientRect();
+    demoSignal.point((e.clientY - r.top) / r.height);
+    if (S.canvasPiano) pianoDemo.frac = (e.clientX - r.left) / r.width;
+  });
   let demoIrSince = 0;
   document.addEventListener('keydown', e => {
     if (e.code !== 'Space' || e.repeat || !((S.view === 'canvas' && S.demo.canvas) || (S.view === 'music' && S.demo.music))) return;
@@ -556,6 +584,15 @@
     for (let m = 48; m <= 64; m++) root.add(new Option(ML.noteName(m), String(m)));
     scale.value = musicApp.scale; root.value = String(musicApp.root);
     $('timbres').replaceChildren(...ML.TIMBRES.map(t => { const b = el('button', 'chip', t.name); b.type = 'button'; b.dataset.timbre = t.id; b.addEventListener('click', () => musicApp.setTimbre(t.id)); return b; }));
+    const saved = loadPianoPrefs();
+    if (saved.cfg) musicApp.piano.configure(saved.cfg);
+    if (saved.mode === 'piano') { musicApp.mode = 'piano'; musicApp.setTimbre('pluck'); }
+    syncPianoInputs();
+    musicApp.onPianoEvent = ev => {
+      if (S.view !== 'canvas' || !S.canvasPiano || !canvasApp) return;
+      if (ev.type === 'attack') canvasApp.noteHit(ev.key.index, musicApp.piano.cfg.keys); else canvasApp.noteOff();
+      renderCanvasHud();
+    };
     return musicApp;
   }
   function renderMusic() {
@@ -563,9 +600,13 @@
     $('audio-toggle').textContent = m.enabled ? 'Desativar áudio' : 'Ativar áudio';
     $('audio-toggle').classList.toggle('primary', !m.enabled);
     for (const b of document.querySelectorAll('[data-timbre]')) b.setAttribute('aria-pressed', String(b.dataset.timbre === m.timbre));
-    $('music-note').textContent = m.muted ? 'mudo' : ML.noteName(m.current);
-    $('music-freq').textContent = m.current === null ? '— Hz' : `${ML.midiToFreq(m.current).toFixed(1)} Hz`;
-    $('music-gate').textContent = m.current === null ? 'Sem mão' : 'Tocando';
+    const piano = m.mode === 'piano', key = m.pianoKey;
+    for (const b of document.querySelectorAll('[data-music-mode]')) b.setAttribute('aria-checked', String(b.dataset.musicMode === m.mode));
+    for (const n of document.querySelectorAll('#view-music [data-mode]')) n.hidden = n.dataset.mode !== m.mode;
+    $('music-note').textContent = m.muted ? 'mudo' : piano ? (key ? key.label : '—') : ML.noteName(m.current);
+    $('music-freq').textContent = m.current === null ? '— Hz' : `${piano ? ML.noteName(m.current) + ' · ' : ''}${ML.midiToFreq(m.current).toFixed(1)} Hz`;
+    $('music-gate').textContent = piano ? (key ? `Tecla ${key.index + 1} · ${cm1(key.fromCm)}–${cm1(key.toCm)} cm` : 'Sem tecla') : m.current === null ? 'Sem mão' : 'Tocando';
+    if (piano) renderPianoPanel(m);
     const rec = $('loop-record'); rec.setAttribute('aria-pressed', String(!!m.recording)); rec.textContent = m.recording ? 'Parar gravação' : 'Gravar';
     $('loop-play').textContent = m.playing ? 'Pausar loops' : 'Tocar loops'; $('loop-play').disabled = !m.layers.length;
     $('loop-undo').disabled = !m.layers.length && !m.recording;
@@ -592,8 +633,130 @@
   $('loop-record').addEventListener('click', () => { try { ensureMusic().action('music.toggle_record'); } catch (error) { toast(error.message); } renderMusic(); });
   $('loop-play').addEventListener('click', () => ensureMusic().togglePlay());
   $('loop-undo').addEventListener('click', () => ensureMusic().undo());
-  $('music-demo-toggle').addEventListener('click', () => { S.demo.music = !S.demo.music; renderMusic(); });
-  $('pitch-canvas').addEventListener('pointermove', e => { if (!S.demo.music) return; const r = $('pitch-canvas').getBoundingClientRect(); demoSignal.point(1 - (e.clientX - r.left) / r.width); });
+  $('music-demo-toggle').addEventListener('click', () => { S.demo.music = !S.demo.music; pianoDemo.down = false; if (musicApp) musicApp.silenceLive(); renderMusic(); });
+  $('pitch-canvas').addEventListener('pointermove', e => {
+    if (!S.demo.music) return;
+    const r = $('pitch-canvas').getBoundingClientRect(), frac = (e.clientX - r.left) / r.width;
+    if (musicApp && musicApp.mode === 'piano') pianoDemo.frac = frac; else demoSignal.point(1 - frac);
+  });
+
+  // ================================================================== Air Music · Piano
+  /* Teclas de largura fixa na mesa. Cada frame do servidor entra com a distância BRUTA (`d`) e
+     a máquina de estados de music.js decide ataque/soltura. Na demo do navegador, o clique
+     segurado é a mão sobre a tecla (soltar o botão = tirar a mão), com ruído de ±0,4 cm. */
+  const PIANO_PREFS = 'motionlab.piano.v1';
+  const cm1 = v => Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  function loadPianoPrefs() { try { return JSON.parse(localStorage.getItem(PIANO_PREFS)) || {}; } catch (_) { return {}; } }
+  function savePianoPrefs() {
+    if (!musicApp) return;
+    try { localStorage.setItem(PIANO_PREFS, JSON.stringify({mode: musicApp.mode, cfg: musicApp.piano.cfg})); } catch (_) { /* sem armazenamento: só não lembra */ }
+  }
+  const PIANO_INPUTS = [
+    ['piano-start', 'startCm', v => `${cm1(v)} cm`], ['piano-width', 'keyCm', v => `${cm1(v)} cm`], ['piano-keys', 'keys', v => String(v)],
+    ['piano-hyst', 'hysteresisCm', v => `${cm1(v)} cm`], ['piano-confirm', 'confirm', v => `${v} leitura${v > 1 ? 's' : ''}`],
+    ['piano-release', 'release', v => `${v} leitura${v > 1 ? 's' : ''}`],
+  ];
+  function syncPianoInputs() {
+    const cfg = musicApp.piano.cfg;
+    for (const [id, prop, fmt] of PIANO_INPUTS) { $(id).value = String(cfg[prop]); $(id + '-out').textContent = fmt(cfg[prop]); }
+    $('piano-marks').textContent = ML.rulerMarks(cfg).map(cm1).join(' · ');
+  }
+  function applyPiano(changes) { const m = ensureMusic(); m.configurePiano(changes); syncPianoInputs(); savePianoPrefs(); pianoSeq = null; }
+  for (const [id, prop] of PIANO_INPUTS) $(id).addEventListener('input', e => applyPiano({[prop]: Number(e.target.value)}));
+  for (const b of document.querySelectorAll('[data-music-mode]')) b.addEventListener('click', () => {
+    const m = ensureMusic(), mode = b.dataset.musicMode;
+    if (mode === m.mode) return;
+    m.setMode(mode);
+    // Notas discretas soam melhor com ataque marcado; o teremim volta ao timbre contínuo.
+    m.setTimbre(mode === 'piano' ? 'pluck' : 'glass');
+    pianoSeq = null; savePianoPrefs(); renderMusic();
+  });
+  $('piano-calibrate').addEventListener('click', () => {
+    const m = ensureMusic(), d = m.piano.lastCm;
+    if (d === null) { toast('Sem leitura da mão. Ponha a mão no centro da tecla Dó, de frente para o sensor.'); return; }
+    applyPiano({startCm: d - m.piano.cfg.keyCm / 2});
+    toast(`Dó começa em ${cm1(ensureMusic().piano.cfg.startCm)} cm. Marque as bordas: ${$('piano-marks').textContent} cm.`);
+  });
+  $('sensor-period').addEventListener('change', e => {
+    lab('sensor_period', {period_ms: Number(e.target.value)}).then(() => toast(`Período pedido à ESP32: ${e.target.value} ms.`)).catch(() => {});
+  });
+  $('guide-toggle').addEventListener('click', () => { const m = ensureMusic(); m.guide.on = !m.guide.on; m.guide.pos = 0; renderMusic(); });
+  const pianoDemo = {down: false, frac: null};
+  $('pitch-canvas').addEventListener('pointerdown', e => {
+    if (!S.demo.music || !musicApp || musicApp.mode !== 'piano') return;
+    const r = $('pitch-canvas').getBoundingClientRect(); pianoDemo.frac = (e.clientX - r.left) / r.width; pianoDemo.down = true;
+  });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) $('pitch-canvas').addEventListener(type, () => { pianoDemo.down = false; });
+  let pianoSeq = null, pianoDemoAt = 0;
+  function feedPiano(now, demo) {
+    const m = musicApp;
+    if (demo) {
+      pianoSeq = null;
+      if (now - pianoDemoAt < 70) return; // mesma cadência da ESP32
+      pianoDemoAt = now;
+      const cfg = m.piano.cfg, span = cfg.keys * cfg.keyCm;
+      m.pianoInput(pianoDemo.down && pianoDemo.frac !== null ? cfg.startCm + pianoDemo.frac * span + (Math.random() - 0.5) * 0.8 : null);
+      return;
+    }
+    if (!isFresh()) { pianoSeq = null; if (m.pianoKey) m.silenceLive(); m.piano.lastCm = null; return; }
+    const last = S.frames.length ? S.frames[S.frames.length - 1].seq : 0;
+    // Ao entrar no modo (ou após reconexão) não reprocessa o histórico: só frames novos.
+    if (pianoSeq === null || last < pianoSeq) { pianoSeq = last; return; }
+    for (const f of S.frames) if (f.seq > pianoSeq) m.pianoInput(f.v ? f.d : null);
+    pianoSeq = last;
+  }
+  function renderPianoPanel(m) {
+    $('piano-hand').textContent = `Mão: ${m.piano.lastCm === null ? '—' : cm1(m.piano.lastCm) + ' cm'} · leitura bruta`;
+    const period = S.lab && S.lab.sample_period;
+    $('sensor-period-measured').textContent = `medido: ${period ? Math.round(period.mean_ms) + ' ms' : '—'}`;
+    const guide = $('guide-toggle'); guide.setAttribute('aria-pressed', String(m.guide.on));
+    const song = ML.SONGS[m.guide.song];
+    if (!m.guide.on) { $('guide-notes').replaceChildren(); return; }
+    $('guide-notes').replaceChildren(...song.notes.map((k, i) => {
+      const n = el(i === m.guide.pos ? 'b' : 'span', i < m.guide.pos ? 'done' : '', ML.pianoLabel(k));
+      return [n, document.createTextNode(i % 7 === 6 ? '  |  ' : ' ')];
+    }).flat());
+  }
+  function drawPiano(m) {
+    const {ctx, w, h, dpr} = fitCanvas($('pitch-canvas')), cfg = m.piano.cfg, keys = m.piano.keys;
+    ctx.clearRect(0, 0, w, h);
+    const pad = 8 * dpr, top = 6 * dpr, base = h - 34 * dpr, kw = (w - 2 * pad) / keys.length;
+    const xOf = cm => pad + (cm - cfg.startCm) / cfg.keyCm * kw;
+    const expected = m.guide.on ? ML.SONGS[m.guide.song].notes[m.guide.pos] : null;
+    ctx.textAlign = 'center';
+    keys.forEach((k, i) => {
+      const x = pad + i * kw, active = m.piano.active === i, cand = m.piano.candidate === i;
+      ctx.fillStyle = active ? 'rgba(124,201,192,0.32)' : 'rgba(255,255,255,0.035)';
+      ctx.fillRect(x + dpr, top, kw - 2 * dpr, base - top);
+      ctx.strokeStyle = active ? C.ultra : cand ? C.ink2 : C.line2; ctx.lineWidth = (active || cand ? 2 : 1) * dpr;
+      ctx.strokeRect(x + dpr, top, kw - 2 * dpr, base - top);
+      if (expected === i) { ctx.fillStyle = C.ir; ctx.beginPath(); ctx.arc(x + kw / 2, top + 14 * dpr, 4 * dpr, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = active ? C.ink : C.ink2; ctx.font = `${active ? 600 : 400} ${Math.min(22, kw / dpr / 2.6) * dpr}px ${C.num}`;
+      ctx.fillText(k.label, x + kw / 2, base - 16 * dpr);
+      ctx.fillStyle = C.ink3; ctx.font = `400 ${9.5 * dpr}px ${C.mono}`;
+      ctx.fillText(`${cm1(k.fromCm)}`, x + kw / 2, base + 14 * dpr);
+    });
+    ctx.fillStyle = C.ink3; ctx.font = `400 ${9.5 * dpr}px ${C.mono}`; ctx.textAlign = 'right';
+    ctx.fillText(`${cm1(cfg.startCm + cfg.keys * cfg.keyCm)} cm`, w - pad, base + 28 * dpr);
+    ctx.textAlign = 'left'; ctx.fillText('SENSOR ←', pad, base + 28 * dpr);
+    if (m.piano.active !== null && cfg.hysteresisCm > 0) { // faixa de histerese da tecla atual
+      const a = m.piano.active;
+      ctx.fillStyle = 'rgba(124,201,192,0.12)';
+      ctx.fillRect(xOf(cfg.startCm + a * cfg.keyCm - cfg.hysteresisCm), base - 6 * dpr, (cfg.keyCm + 2 * cfg.hysteresisCm) / cfg.keyCm * kw, 4 * dpr);
+    }
+    const d = m.piano.lastCm;
+    if (d !== null && d >= cfg.startCm - cfg.keyCm && d <= cfg.startCm + (cfg.keys + 1) * cfg.keyCm) {
+      const x = Math.min(w - dpr, Math.max(dpr, xOf(d)));
+      ctx.strokeStyle = 'rgba(236,235,230,0.85)'; ctx.lineWidth = dpr; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, base); ctx.stroke();
+      ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(x, base, 3.5 * dpr, 0, Math.PI * 2); ctx.fill();
+    } else if (!S.demo.music && !isFresh()) {
+      ctx.fillStyle = C.ink3; ctx.font = `500 ${10.5 * dpr}px ${C.mono}`; ctx.textAlign = 'center';
+      ctx.fillText('SEM SINAL · CONECTE A ESP32 OU USE DEMO', w / 2, top + 34 * dpr);
+    } else if (S.demo.music && !pianoDemo.down) {
+      ctx.fillStyle = C.ink3; ctx.font = `500 ${10.5 * dpr}px ${C.mono}`; ctx.textAlign = 'center';
+      ctx.fillText('DEMO · CLIQUE E SEGURE NUMA TECLA', w / 2, top + 34 * dpr);
+    }
+  }
 
   function drawPitch(input) {
     const m = ensureMusic(), {ctx, w, h, dpr} = fitCanvas($('pitch-canvas')), notes = m.notes, n = notes.length;
@@ -820,7 +983,13 @@
       $('canvas-empty').hidden = !(input.stale && !S.demo.canvas);
       if (now - (S._hudAt || 0) > 1000) { S._hudAt = now; renderCanvasHud(); }
     }
-    if (S.view === 'music') { const m = ensureMusic(), input = currentInput('music'); m.input(input); drawPitch(input); drawLoopRing(); }
+    if (S.view === 'music') {
+      const m = ensureMusic();
+      if (m.mode === 'piano') { feedPiano(now, S.demo.music); drawPiano(m); if (now - (S._pianoHudAt || 0) > 250) { S._pianoHudAt = now; renderPianoPanel(m); } }
+      else { const input = currentInput('music'); m.input(input); drawPitch(input); }
+      drawLoopRing();
+    } else if (S.view === 'canvas' && S.canvasPiano) feedPiano(now, S.demo.canvas);
+    else pianoSeq = null;
     if (S.view === 'intelligence' && MLS.level === 'live' && now - lastIntelDraw > 66) {
       lastIntelDraw = now;
       IL.drawChart($('intel-chart'), S.frames, S.events, S.lab && S.lab.store.settings);
