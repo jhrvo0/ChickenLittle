@@ -99,7 +99,7 @@ def verify(args):
         evaluations = http("/v1/evaluations")[1]
         assert evaluations["real"]["status"] == "pending" and evaluations["real"]["metrics"] is None
         assert evaluations["demo"]["status"] == "evaluated" and evaluations["demo"]["tracking"]["status"] == "logged"
-        assert "decision_stump_baseline" in evaluations["demo"]["metrics"]
+        assert "logistic_regression_baseline" in evaluations["demo"]["metrics"]
         record("evaluations_and_mlflow", models=list(evaluations["demo"]["metrics"]), run_id=evaluations["demo"]["tracking"]["run_id"], real="pending")
         orchestration = evaluations["demo"].get("orchestration")
         assert orchestration and orchestration["engine"] == "apache_airflow", "Experimento publicado não registra o DAG de origem."
@@ -110,17 +110,24 @@ def verify(args):
         parent = tracking.get_run(evaluations["demo"]["tracking"]["run_id"])
         assert parent.info.status == "FINISHED" and parent.data.tags["experiment_id"] == state["experiment_id"]
         children = tracking.search_runs([parent.info.experiment_id], filter_string="tags.mlflow.parentRunId = '" + parent.info.run_id + "'")
-        # Um filho por modelo avaliado mais os três trials de profundidade da árvore (--tune).
-        expected_models = len(evaluations["demo"]["metrics"])
-        assert {"knn", "adaboost"} <= set(evaluations["demo"]["metrics"]), "KNN/AdaBoost ausentes da comparação."
-        assert len(children) == expected_models + 3 and all(r.info.status == "FINISHED" for r in children)
+        # Comparação: um filho por modelo comparado. Baselines e busca ficam em experimentos próprios.
+        compared = [m for m in evaluations["demo"]["metrics"] if m not in ("logistic_regression_baseline", "rule_baseline")]
+        assert {"knn", "adaboost"} <= set(compared), "KNN/AdaBoost ausentes da comparação."
+        assert len(children) == len(compared) and all(r.info.status == "FINISHED" for r in children)
         child_ids = {r.info.run_id for r in children}
         logged_models = [m for m in tracking.search_logged_models(experiment_ids=[parent.info.experiment_id]) if m.source_run_id in child_ids]
-        assert len(logged_models) == expected_models
+        assert len(logged_models) == len(compared)
+        baseline = tracking.get_experiment_by_name("MotionLab-demo-baseline")
+        baseline_runs = {r.data.tags["mlflow.runName"] for r in tracking.search_runs([baseline.experiment_id])} if baseline else set()
+        assert {"logistic_regression_baseline", "rule_baseline"} <= baseline_runs, "Baselines ausentes do experimento próprio."
         search = tracking.get_experiment_by_name("MotionLab-demo-hiperparametros")
         assert search is not None and tracking.search_runs([search.experiment_id]), "Busca de hiperparâmetros não registrada no MLflow."
         record("hyperparameter_search_logged", experiment=search.experiment_id)
-        record("identified_airflow_run_and_mlflow_children", airflow=airflow_run, finished_mlflow_children=len(children), saved_models=len(logged_models))
+        registered = tracking.get_model_version_by_alias("motionlab-gesture-classifier", "demo_selecionado")
+        assert registered.tags.get("experiment_id") == state["experiment_id"], "Model Registry não aponta para o modelo publicado."
+        record("model_registry_alias", name="motionlab-gesture-classifier", version=registered.version, alias="demo_selecionado")
+        record("identified_airflow_run_and_mlflow_children", airflow=airflow_run, finished_mlflow_children=len(children),
+               saved_models=len(logged_models), baseline_runs=sorted(baseline_runs))
         with urlopen(args.dashboard + "/", timeout=5) as response:
             page = response.read().decode()
         key = re.search(r'name="motionpet-key" content="([^"]+)"', page).group(1)

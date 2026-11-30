@@ -109,6 +109,8 @@ def tune_tree_depth(windows, config, group_attr):
 # Espaços de busca pequenos de propósito: rodam dentro do Airflow com 1 CPU e 1,4 GB.
 # Chaves "<modelo>__<campo do TrainingConfig>" para aplicar o vencedor sem mapeamento manual.
 SEARCH_SPACES = {
+    # O baseline também é ajustado: compará-lo sem busca favoreceria os outros modelos.
+    "logistic_regression_baseline": {"lr_c": [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]},
     "decision_tree": {"dt_max_depth": [3, 5, 7, 9], "dt_min_samples_leaf": [1, 3, 5]},
     "random_forest": {"rf_n_estimators": [25, 50, 100], "rf_max_depth": [4, 6, 8], "rf_min_samples_leaf": [1, 2, 4]},
     "mlp_compact": {"mlp_hidden_layers": [(16, 8), (32, 16), (16,)], "mlp_alpha": [1e-4, 1e-3, 1e-2]},
@@ -133,6 +135,8 @@ def search_hyperparameters(windows, config, group_attr, *, method="grid", n_iter
     names = [m for m in (models or SEARCH_SPACES) if m in SEARCH_SPACES]
     if not config.include_extended_candidates:
         names = [m for m in names if m not in ("knn", "adaboost")]
+    if not config.include_learned_baseline:
+        names = [m for m in names if m != "logistic_regression_baseline"]
     rng = random.Random(config.seed)
     families, best_config = {}, config
     for name in names:

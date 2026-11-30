@@ -81,6 +81,18 @@ def estimate_esp32_memory(
             "estimated_esp32_sram_bytes": sram_bytes,
         }
 
+    # 5. Modelo linear (regressão logística), direto ou em Pipeline com padronização
+    linear = estimator.named_steps.get("logreg") if hasattr(estimator, "named_steps") else estimator
+    if linear is not None and hasattr(linear, "coef_"):
+        n_features = len(FEATURE_NAMES)
+        # Coeficientes e interceptos float32 + média e desvio do scaler para as 11 features
+        flash_bytes = int((linear.coef_.size + linear.intercept_.size + 2 * n_features) * 4)
+        return {
+            "serialized_bytes": serialized_bytes,
+            "estimated_esp32_flash_bytes": flash_bytes,
+            "estimated_esp32_sram_bytes": int(len(class_names) * 4 + 64),
+        }
+
     # Estimativa genérica de contingência
     return {
         "serialized_bytes": serialized_bytes,

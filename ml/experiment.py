@@ -188,10 +188,10 @@ def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
         manifest["status"] = "complete"
         write_json(out / "manifest.json", manifest)
         if tracking_uri:
-            from ml.tracking import log_experiment
+            # Três experimentos MLflow: MotionLab-<coorte>-baseline, MotionLab-<coorte> e -hiperparametros.
+            from ml.tracking import log_experiment, log_hyperparameter_search
             manifest["tracking"] = log_experiment(tracking_uri, f"MotionLab-{cohort}", out, manifest, bundles, report)
-            if manifest["hyperparameter_search"].get("status") == "evaluated":
-                from ml.tracking import log_hyperparameter_search
+            if manifest["hyperparameter_search"].get("status") == "evaluated" or manifest["tuning"].get("trials"):
                 manifest["tracking"]["hyperparameter_search"] = log_hyperparameter_search(
                     tracking_uri, f"MotionLab-{cohort}-hiperparametros", manifest)
             write_json(out / "manifest.json", manifest)
@@ -219,7 +219,7 @@ def main(argv=None):
     parser.add_argument("--search", choices=("grid", "random"),
                         help="Grid Search ou Random Search de hiperparâmetros por modelo, com k-fold agrupado (estratificado quando possível) no desenvolvimento.")
     parser.add_argument("--extended-models", action="store_true", help="Inclui KNN e AdaBoost na comparação.")
-    parser.add_argument("--learned-baseline", action="store_true", help="Inclui o baseline aprendido (árvore de profundidade 1).")
+    parser.add_argument("--learned-baseline", action="store_true", help="Inclui o baseline aprendido (regressão logística).")
     args = parser.parse_args(argv)
     cfg = TrainingConfig(seed=args.seed, include_extended_candidates=args.extended_models,
                          include_learned_baseline=args.learned_baseline)

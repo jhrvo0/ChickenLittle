@@ -146,9 +146,13 @@ def test_missing_far_does_not_receive_selection_credit():
 def test_academic_baseline_is_learned_and_preserves_existing_candidates():
     from ml.training.models import TrainingConfig, build_candidate_models
     models = build_candidate_models(TrainingConfig(include_learned_baseline=True))
-    assert set(models) == {"decision_stump_baseline", "decision_tree", "random_forest", "mlp_compact", "rule_baseline"}
-    stump = models["decision_stump_baseline"].fit([[0] * 11, [1] * 11, [2] * 11, [3] * 11] * 3, [0, 0, 1, 1] * 3)
-    assert stump.get_depth() == 1 and len(stump.classes_) == 2
+    assert set(models) == {"logistic_regression_baseline", "decision_tree", "random_forest", "mlp_compact", "rule_baseline"}
+    X = [[5.0 if i == c else 0.0 for i in range(11)] for c in range(4)] * 3
+    baseline = models["logistic_regression_baseline"].fit(X, [0, 1, 2, 3] * 3)
+    # Ao contrário de uma árvore de profundidade 1 (no máximo duas folhas), o baseline linear
+    # consegue prever as quatro classes do problema.
+    assert baseline.named_steps["scaler"] is not None
+    assert set(baseline.predict(X)) == {0, 1, 2, 3}
 
 
 def test_markdown_does_not_report_missing_far_as_zero(tmp_path):

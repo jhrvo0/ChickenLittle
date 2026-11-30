@@ -97,7 +97,31 @@ def test_experiment_records_search_and_logs_separate_mlflow_experiment(developme
     assert len(runs) == trials + 1  # um pai e um filho por combinação
     main = client.get_experiment_by_name("MotionLab-synthetic")
     names = {r.data.tags["mlflow.runName"] for r in client.search_runs([main.experiment_id])}
-    assert {"knn", "adaboost"} <= names
+    assert {"knn", "adaboost"} <= names and "rule_baseline" not in names
+    # Três experimentos: baseline, comparação de modelos e otimização de hiperparâmetros.
+    baseline = client.get_experiment_by_name("MotionLab-synthetic-baseline")
+    assert "rule_baseline" in {r.data.tags["mlflow.runName"] for r in client.search_runs([baseline.experiment_id])}
+    assert manifest["tracking"]["registry"]["alias"] == "synthetic_selecionado"
+
+
+def test_learned_baseline_is_tuned_only_when_enabled(development):
+    _, _, dev = development
+    cfg, result = search_hyperparameters(dev, replace(FAST, include_learned_baseline=True), "participant_id",
+                                         method="random", n_iter=2, models=["logistic_regression_baseline"])
+    family = result["models"]["logistic_regression_baseline"]
+    assert family["evaluated_combinations"] == 2 and cfg.lr_c == family["best_params"]["lr_c"]
+    _, skipped = search_hyperparameters(dev, FAST, "participant_id", method="random", n_iter=1,
+                                        models=["logistic_regression_baseline", "decision_tree"])
+    assert set(skipped["models"]) == {"decision_tree"}
+
+
+def test_linear_baseline_has_its_own_memory_estimate():
+    from ml.evaluation.metrics import estimate_esp32_memory
+    model = build_candidate_models(replace(FAST, include_learned_baseline=True))["logistic_regression_baseline"]
+    X = [[5.0 if i == c else 0.0 for i in range(11)] for c in range(4)] * 3
+    model.fit(X, [0, 1, 2, 3] * 3)
+    # 4 classes × 11 coeficientes + 4 interceptos + média e desvio das 11 features, em float32.
+    assert estimate_esp32_memory(model)["estimated_esp32_flash_bytes"] == (4 * 11 + 4 + 2 * 11) * 4
 
 
 def test_root_compose_runs_whole_stack_with_one_command():

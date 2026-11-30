@@ -8,6 +8,7 @@ from typing import Any, Sequence
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.ensemble import AdaBoostClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
@@ -31,7 +32,9 @@ class TrainingConfig:
     mlp_hidden_layers: tuple[int, ...] = (16, 8)
     mlp_max_iter: int = 1200
     mlp_alpha: float = 1e-3
+    # Baseline aprendido: regressão logística multinomial; C é o inverso da regularização L2.
     include_learned_baseline: bool = False
+    lr_c: float = 1.0
     # KNN e AdaBoost: candidatos de comparação exigidos na disciplina de AM. Ficam fora da
     # seleção para o firmware (o exportador C++ cobre só árvore, floresta e MLP).
     include_extended_candidates: bool = False
@@ -146,7 +149,7 @@ class RuleBaselineModel(BaseEstimator, ClassifierMixin):
 
 
 def build_candidate_models(config: TrainingConfig | None = None) -> dict[str, Any]:
-    """Instancia os modelos candidatos: baseline de regras, árvore, floresta e MLP; opcionalmente KNN, AdaBoost e stump."""
+    """Instancia os modelos candidatos: regras, árvore, floresta e MLP; opcionalmente KNN, AdaBoost e o baseline logístico."""
     cfg = config or TrainingConfig()
     candidates = {
         "rule_baseline": RuleBaselineModel(class_names=cfg.class_names),
@@ -194,8 +197,14 @@ def build_candidate_models(config: TrainingConfig | None = None) -> dict[str, An
             random_state=cfg.seed,
         )
     if cfg.include_learned_baseline:
-        candidates["decision_stump_baseline"] = DecisionTreeClassifier(
-            max_depth=1, min_samples_leaf=cfg.dt_min_samples_leaf,
-            class_weight="balanced", random_state=cfg.seed,
+        # Baseline linear: separa as quatro classes com fronteiras lineares nas 11 features. É o
+        # modelo aprendido mais simples capaz de prever todas as classes; os comparados precisam
+        # superá-lo. Padronização no Pipeline, ajustada só no treino de cada fold.
+        candidates["logistic_regression_baseline"] = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("logreg", LogisticRegression(C=cfg.lr_c, class_weight="balanced", max_iter=2000,
+                                              random_state=cfg.seed)),
+            ]
         )
     return candidates

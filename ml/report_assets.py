@@ -15,9 +15,9 @@ from pathlib import Path
 import shutil
 
 SHORT = {"NEUTRAL": "N", "APPROACH": "A", "RETREAT": "R", "HOLD": "H"}
-LABELS = {"rule_baseline": "Regras", "decision_stump_baseline": "Árvore prof. 1", "decision_tree": "Árvore",
+LABELS = {"rule_baseline": "Regras", "logistic_regression_baseline": "Reg. logística", "decision_tree": "Árvore",
           "random_forest": "Random Forest", "mlp_compact": "MLP", "knn": "KNN", "adaboost": "AdaBoost"}
-ORDER = ["decision_stump_baseline", "rule_baseline", "decision_tree", "random_forest", "knn", "adaboost", "mlp_compact"]
+ORDER = ["logistic_regression_baseline", "rule_baseline", "decision_tree", "random_forest", "knn", "adaboost", "mlp_compact"]
 
 
 def _ordered(names):

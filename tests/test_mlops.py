@@ -209,22 +209,32 @@ def test_mlflow_logs_parent_candidates_metrics_and_models(experiment, tmp_path):
     bundles = {p.stem: load_trained_bundle(p) for p in (out / "models").glob("*.joblib") if p.stem != "best_model"}
     uri = "sqlite:///" + (tmp_path / "tracking.db").as_posix()
     result = log_experiment(uri, "test-motionlab", out, manifest, bundles, report)
-    assert result["status"] == "logged"
+    assert result["status"] == "logged" and result["baseline"]["status"] == "logged"
     client = mlflow.MlflowClient(tracking_uri=uri)
     exp = client.get_experiment_by_name("test-motionlab")
     runs = client.search_runs([exp.experiment_id])
-    assert len(runs) == 5
+    # Comparação: um pai e árvore, floresta e MLP. As regras, único baseline desta execução,
+    # ficam no experimento próprio de baseline.
+    assert len(runs) == 4
     children = [r for r in runs if "mlflow.parentRunId" in r.data.tags]
-    assert len(children) == 4 and all("test_f1_macro" in r.data.metrics for r in children)
-    assert all(r.data.tags["cohort"] == "synthetic" for r in runs)
-    models = client.search_logged_models(experiment_ids=[exp.experiment_id])
+    assert len(children) == 3 and all("test_f1_macro" in r.data.metrics for r in children)
+    baseline_exp = client.get_experiment_by_name("test-motionlab-baseline")
+    baseline_runs = client.search_runs([baseline_exp.experiment_id])
+    assert {r.data.tags["mlflow.runName"] for r in baseline_runs} == {"rule_baseline", "baseline-" + manifest["experiment_id"]}
+    assert all(r.data.tags["cohort"] == "synthetic" for r in [*runs, *baseline_runs])
+    models = client.search_logged_models(experiment_ids=[exp.experiment_id, baseline_exp.experiment_id])
     assert len(models) == 4
-    children_by_id = {r.info.run_id: r for r in children}
+    children_by_id = {r.info.run_id: r for r in [*children, *baseline_runs]}
     for model in models:
         name = children_by_id[model.source_run_id].data.tags["mlflow.runName"]
         restored = mlflow.sklearn.load_model(f"models:/{model.model_id}")
         X = np.zeros((2, len(FEATURE_NAMES)))
         np.testing.assert_array_equal(restored.predict(X), bundles[name].estimator.predict(X))
+    # O modelo selecionado entra no Model Registry com o alias da coorte.
+    registered = client.get_model_version_by_alias("motionlab-gesture-classifier", "synthetic_selecionado")
+    assert result["registry"]["version"] == str(registered.version)
+    assert registered.tags["model_name"] == manifest["selected_model"]
+    assert registered.tags["experiment_id"] == manifest["experiment_id"]
 
 
 def test_macro_f1_keeps_absent_classes_and_far_reports_missing_neutral():
