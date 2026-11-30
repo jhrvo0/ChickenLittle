@@ -26,7 +26,7 @@ Este índice separa a descrição atual dos registros produzidos ao longo do des
 - [Experimentos e operação de ML/MLOps](motionlab_mlops.md): ambiente, corpus, treinamento, avaliação e rastreabilidade. A tabela inicial registra a fase anterior à integração.
 - [Especificação do pipeline](ml_pipeline_spec.md): coleta, processamento, modelos e TinyML.
 - [Coleta de dados reais](real_data_collection_guide.md): plano de campanha e cuidados. Caminhos absolutos ou comandos históricos devem ser adaptados ao ambiente.
-- [Notebook acadêmico](../notebooks/motionlab_bootstrap.ipynb): análise e resultados identificados por experimento; verificar a origem antes de interpretar métricas.
+- Notebooks executados sobre o [dataset bootstrap versionado](../data/bootstrap/README.md): [EDA e preparação dos dados](../notebooks/01_eda_bootstrap.ipynb) e [modelagem e validação](../notebooks/02_modelagem_validacao.ipynb). Os dados são simulados.
 
 ## MLOps e infraestrutura
 

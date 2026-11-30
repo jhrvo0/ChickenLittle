@@ -1,0 +1,593 @@
+{
+  "generated_at_iso": "2026-11-30T23:30:59.618718+00:00",
+  "experimental_status": "AWAITING_REAL_DATA",
+  "is_synthetic": true,
+  "synthetic_disclaimer": "AVISO DE DADOS SINTÉTICOS: O conjunto de dados contém amostras geradas por simulador ('synthetic_simulator'). O status experimental é estritamente 'AWAITING_REAL_DATA'. Estes resultados validam unicamente a integridade funcional do pipeline, das regras causais e do código de inferência/estabilização, NÃO constituindo evidência de desempenho em hardware real.",
+  "dataset_summary": {
+    "total_test_windows": 320,
+    "test_participants_count": 2,
+    "test_participants": [
+      "sim_p04",
+      "sim_p10"
+    ],
+    "test_sessions_count": 4,
+    "test_sessions": [
+      "session_sim_p04_s01",
+      "session_sim_p04_s02",
+      "session_sim_p10_s01",
+      "session_sim_p10_s02"
+    ],
+    "split_strategy": "by_participant",
+    "warnings": []
+  },
+  "recommended_model": "mlp_compact",
+  "recommendation_reason": "O modelo 'mlp_compact' foi selecionado pelas métricas de validação e estimativas de memória. O teste não determina a escolha. Custos embarcados são estimados; latência é medida no notebook. Generalização física e custo na ESP32 precisam de validação independente.",
+  "models": {
+    "rule_baseline": {
+      "model_name": "rule_baseline",
+      "val_f1_macro": 0.5148,
+      "test_f1_macro": 0.5463,
+      "accuracy": 0.6813,
+      "false_activation_rate_neutral": 0.1024,
+      "neutral_support": 166,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.0073,
+      "latency_p95_ms": 0.0071,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 387,
+        "estimated_esp32_flash_bytes": 512,
+        "estimated_esp32_sram_bytes": 64
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.8765,
+          "recall": 0.8976,
+          "f1": 0.8869,
+          "support": 166
+        },
+        "APPROACH": {
+          "precision": 0.4189,
+          "recall": 0.62,
+          "f1": 0.5,
+          "support": 50
+        },
+        "RETREAT": {
+          "precision": 0.4242,
+          "recall": 0.5283,
+          "f1": 0.4706,
+          "support": 53
+        },
+        "HOLD": {
+          "precision": 1.0,
+          "recall": 0.1961,
+          "f1": 0.3279,
+          "support": 51
+        }
+      },
+      "confusion_matrix": [
+        [
+          149,
+          1,
+          16,
+          0
+        ],
+        [
+          10,
+          31,
+          9,
+          0
+        ],
+        [
+          5,
+          20,
+          28,
+          0
+        ],
+        [
+          6,
+          22,
+          13,
+          10
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 24,
+        "matched_episodes": 8,
+        "duplicate_activations": 0,
+        "false_activations": 27,
+        "rejected_windows": 285,
+        "event_precision": 0.2286,
+        "event_recall": 0.3333,
+        "event_f1": 0.2712
+      }
+    },
+    "decision_tree": {
+      "model_name": "decision_tree",
+      "val_f1_macro": 0.8618,
+      "test_f1_macro": 0.9094,
+      "accuracy": 0.9313,
+      "false_activation_rate_neutral": 0.0301,
+      "neutral_support": 166,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.0868,
+      "latency_p95_ms": 0.1013,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 13305,
+        "estimated_esp32_flash_bytes": 3000,
+        "estimated_esp32_sram_bytes": 128
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9699,
+          "recall": 0.9699,
+          "f1": 0.9699,
+          "support": 166
+        },
+        "APPROACH": {
+          "precision": 0.9074,
+          "recall": 0.98,
+          "f1": 0.9423,
+          "support": 50
+        },
+        "RETREAT": {
+          "precision": 0.9149,
+          "recall": 0.8113,
+          "f1": 0.86,
+          "support": 53
+        },
+        "HOLD": {
+          "precision": 0.8491,
+          "recall": 0.8824,
+          "f1": 0.8654,
+          "support": 51
+        }
+      },
+      "confusion_matrix": [
+        [
+          161,
+          2,
+          2,
+          1
+        ],
+        [
+          0,
+          49,
+          0,
+          1
+        ],
+        [
+          4,
+          0,
+          43,
+          6
+        ],
+        [
+          1,
+          3,
+          2,
+          45
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 24,
+        "matched_episodes": 23,
+        "duplicate_activations": 0,
+        "false_activations": 2,
+        "rejected_windows": 295,
+        "event_precision": 0.92,
+        "event_recall": 0.9583,
+        "event_f1": 0.9388
+      }
+    },
+    "random_forest": {
+      "model_name": "random_forest",
+      "val_f1_macro": 0.8973,
+      "test_f1_macro": 0.9533,
+      "accuracy": 0.9656,
+      "false_activation_rate_neutral": 0.0181,
+      "neutral_support": 166,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 4.5946,
+      "latency_p95_ms": 6.1861,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 1017305,
+        "estimated_esp32_flash_bytes": 241552,
+        "estimated_esp32_sram_bytes": 256
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9939,
+          "recall": 0.9819,
+          "f1": 0.9879,
+          "support": 166
+        },
+        "APPROACH": {
+          "precision": 0.9412,
+          "recall": 0.96,
+          "f1": 0.9505,
+          "support": 50
+        },
+        "RETREAT": {
+          "precision": 0.9444,
+          "recall": 0.9623,
+          "f1": 0.9533,
+          "support": 53
+        },
+        "HOLD": {
+          "precision": 0.9216,
+          "recall": 0.9216,
+          "f1": 0.9216,
+          "support": 51
+        }
+      },
+      "confusion_matrix": [
+        [
+          163,
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          48,
+          0,
+          2
+        ],
+        [
+          1,
+          0,
+          51,
+          1
+        ],
+        [
+          0,
+          2,
+          2,
+          47
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 24,
+        "matched_episodes": 24,
+        "duplicate_activations": 0,
+        "false_activations": 1,
+        "rejected_windows": 295,
+        "event_precision": 0.96,
+        "event_recall": 1.0,
+        "event_f1": 0.9796
+      }
+    },
+    "mlp_compact": {
+      "model_name": "mlp_compact",
+      "val_f1_macro": 0.983,
+      "test_f1_macro": 0.9695,
+      "accuracy": 0.9781,
+      "false_activation_rate_neutral": 0.0,
+      "neutral_support": 166,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.3274,
+      "latency_p95_ms": 0.5274,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 47241,
+        "estimated_esp32_flash_bytes": 4008,
+        "estimated_esp32_sram_bytes": 384
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9881,
+          "recall": 1.0,
+          "f1": 0.994,
+          "support": 166
+        },
+        "APPROACH": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 50
+        },
+        "RETREAT": {
+          "precision": 0.9423,
+          "recall": 0.9245,
+          "f1": 0.9333,
+          "support": 53
+        },
+        "HOLD": {
+          "precision": 0.96,
+          "recall": 0.9412,
+          "f1": 0.9505,
+          "support": 51
+        }
+      },
+      "confusion_matrix": [
+        [
+          166,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          50,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          49,
+          2
+        ],
+        [
+          0,
+          0,
+          3,
+          48
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 24,
+        "matched_episodes": 23,
+        "duplicate_activations": 0,
+        "false_activations": 1,
+        "rejected_windows": 296,
+        "event_precision": 0.9583,
+        "event_recall": 0.9583,
+        "event_f1": 0.9583
+      }
+    },
+    "knn": {
+      "model_name": "knn",
+      "val_f1_macro": 0.9171,
+      "test_f1_macro": 0.882,
+      "accuracy": 0.9094,
+      "false_activation_rate_neutral": 0.0241,
+      "neutral_support": 166,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.6819,
+      "latency_p95_ms": 0.9206,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 231664,
+        "estimated_esp32_flash_bytes": 50803,
+        "estimated_esp32_sram_bytes": 152
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9364,
+          "recall": 0.9759,
+          "f1": 0.9558,
+          "support": 166
+        },
+        "APPROACH": {
+          "precision": 0.913,
+          "recall": 0.84,
+          "f1": 0.875,
+          "support": 50
+        },
+        "RETREAT": {
+          "precision": 0.8824,
+          "recall": 0.8491,
+          "f1": 0.8654,
+          "support": 53
+        },
+        "HOLD": {
+          "precision": 0.84,
+          "recall": 0.8235,
+          "f1": 0.8317,
+          "support": 51
+        }
+      },
+      "confusion_matrix": [
+        [
+          162,
+          2,
+          1,
+          1
+        ],
+        [
+          4,
+          42,
+          1,
+          3
+        ],
+        [
+          4,
+          0,
+          45,
+          4
+        ],
+        [
+          3,
+          2,
+          4,
+          42
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 24,
+        "matched_episodes": 22,
+        "duplicate_activations": 0,
+        "false_activations": 2,
+        "rejected_windows": 296,
+        "event_precision": 0.9167,
+        "event_recall": 0.9167,
+        "event_f1": 0.9167
+      }
+    },
+    "adaboost": {
+      "model_name": "adaboost",
+      "val_f1_macro": 0.6688,
+      "test_f1_macro": 0.7663,
+      "accuracy": 0.825,
+      "false_activation_rate_neutral": 0.0904,
+      "neutral_support": 166,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.9616,
+      "latency_p95_ms": 1.3293,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 9236,
+        "estimated_esp32_flash_bytes": 976,
+        "estimated_esp32_sram_bytes": 256
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9742,
+          "recall": 0.9096,
+          "f1": 0.9408,
+          "support": 166
+        },
+        "APPROACH": {
+          "precision": 0.6875,
+          "recall": 0.66,
+          "f1": 0.6735,
+          "support": 50
+        },
+        "RETREAT": {
+          "precision": 0.6324,
+          "recall": 0.8113,
+          "f1": 0.7107,
+          "support": 53
+        },
+        "HOLD": {
+          "precision": 0.7551,
+          "recall": 0.7255,
+          "f1": 0.74,
+          "support": 51
+        }
+      },
+      "confusion_matrix": [
+        [
+          151,
+          10,
+          1,
+          4
+        ],
+        [
+          2,
+          33,
+          10,
+          5
+        ],
+        [
+          2,
+          5,
+          43,
+          3
+        ],
+        [
+          0,
+          0,
+          14,
+          37
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 24,
+        "matched_episodes": 0,
+        "duplicate_activations": 0,
+        "false_activations": 0,
+        "rejected_windows": 320,
+        "event_precision": 0.0,
+        "event_recall": 0.0,
+        "event_f1": 0.0
+      }
+    },
+    "logistic_regression_baseline": {
+      "model_name": "logistic_regression_baseline",
+      "val_f1_macro": 0.9764,
+      "test_f1_macro": 0.9534,
+      "accuracy": 0.9688,
+      "false_activation_rate_neutral": 0.0,
+      "neutral_support": 166,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.2892,
+      "latency_p95_ms": 0.4189,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 1977,
+        "estimated_esp32_flash_bytes": 280,
+        "estimated_esp32_sram_bytes": 80
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.994,
+          "recall": 1.0,
+          "f1": 0.997,
+          "support": 166
+        },
+        "APPROACH": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 50
+        },
+        "RETREAT": {
+          "precision": 0.9216,
+          "recall": 0.8868,
+          "f1": 0.9038,
+          "support": 53
+        },
+        "HOLD": {
+          "precision": 0.9038,
+          "recall": 0.9216,
+          "f1": 0.9126,
+          "support": 51
+        }
+      },
+      "confusion_matrix": [
+        [
+          166,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          50,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          47,
+          5
+        ],
+        [
+          0,
+          0,
+          4,
+          47
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 24,
+        "matched_episodes": 24,
+        "duplicate_activations": 0,
+        "false_activations": 0,
+        "rejected_windows": 296,
+        "event_precision": 1.0,
+        "event_recall": 1.0,
+        "event_f1": 1.0
+      }
+    }
+  },
+  "schema_version": 1,
+  "cohort": "synthetic",
+  "dataset_sha256": "38ad556df19ea33e45302984c9d817dee8d713fd1f186167c29d15a34235e6bb",
+  "experiment_id": "20261130T232900_6f6be71b",
+  "evaluation_scope": "grouped_holdout",
+  "physical_validation": "pending"
+}

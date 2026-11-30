@@ -95,8 +95,8 @@ Matriz completa da especificação × repositório: [`docs/aprendizado_maquina.m
 
 | Requisito | Entrega |
 |---|---|
-| Leitura do bootstrap dataset | Corpus de 12 participantes simulados × 2 sessões, 4.303 leituras, 1.918 janelas ([gerador](../ml/collection/synthetic.py)) |
-| EDA em notebook | [`notebooks/motionlab_bootstrap.ipynb`](../notebooks/motionlab_bootstrap.ipynb), executado |
+| Leitura do bootstrap dataset | [`data/bootstrap/motionlab_bootstrap.csv`](../data/bootstrap/README.md): 12 participantes simulados × 2 sessões, 4.303 leituras, 1.918 janelas ([gerador](../ml/collection/synthetic.py)) |
+| EDA em notebook | [`notebooks/01_eda_bootstrap.ipynb`](../notebooks/01_eda_bootstrap.ipynb), executado, com 10 visualizações interpretadas e a preparação etapa por etapa; a modelagem está em [`notebooks/02_modelagem_validacao.ipynb`](../notebooks/02_modelagem_validacao.ipynb) |
 | Estatísticas descritivas | Tabela dos 11 atributos (relatório, Tabela 1) |
 | Tratamento com justificativa | Valores ausentes por retenção causal e saturação, mediana e EMA, descarte de janelas ambíguas, padronização só no treino de cada fold |
 | ≥ 5 visualizações interpretadas | 7 figuras: [classes](../reports/figuras-am/01_classes.png), [participantes](../reports/figuras-am/02_participants.png), [traço temporal](../reports/figuras-am/03_trace.png), [leituras inválidas](../reports/figuras-am/04_invalid.png), [correlações](../reports/figuras-am/05_correlations.png), [treino × validação](../reports/figuras-am/06_ajuste.png), [matrizes de confusão](../reports/figuras-am/07_matrizes.png) |

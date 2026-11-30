@@ -9,7 +9,8 @@ Este documento cruza a especificação de projeto da disciplina com o que o Moti
 | Solução completa (broker, ingestão, Airflow, MLflow, API, dashboard) | `docker compose up --build` |
 | Interface do Airflow, opcional | `docker compose --profile console up --build` |
 | Experimento local completo, sem Docker | `python -m ml.collection --generate-synthetic-corpus --output-dir data/raw/synthetic` e depois `python -m ml.experiment --raw-dir data/raw/synthetic --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --tune --tracking-uri sqlite:///data/experiments/mlflow.db` |
-| Notebook de EDA a partir de um experimento | `python -m ml.academic_notebook data/experiments/synthetic/<id>` |
+| Reexecutar os notebooks de EDA e de modelagem | `pip install -r requirements-notebook.txt` e depois `jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda_bootstrap.ipynb` (idem para `02_modelagem_validacao.ipynb`) |
+| Resumo automático de outro experimento, em notebook | `python -m ml.academic_notebook data/experiments/<coorte>/<id>` |
 | Interface do MLflow local | `mlflow ui --backend-store-uri sqlite:///data/experiments/mlflow.db` |
 
 Endereços com Docker: dashboard em <http://127.0.0.1:8767>, API em <http://127.0.0.1:8768>, MLflow em <http://127.0.0.1:5000> e Airflow (perfil `console`) em <http://127.0.0.1:8080>.
@@ -18,10 +19,10 @@ Endereços com Docker: dashboard em <http://127.0.0.1:8767>, API em <http://127.
 
 | Requisito da especificação | Onde está | Situação |
 |---|---|---|
-| Leitura do bootstrap dataset | `ml/collection/` (gerador e validador), `ml/preprocessing/windowing.py` | Atendido; o corpus atual é **simulado** |
-| EDA em notebook com estatísticas descritivas | `notebooks/motionlab_bootstrap.ipynb` (gerado por `ml/academic_notebook.py`) | Atendido |
-| Tratamento de dados com justificativa | Seção “Tratamento dos dados e justificativas” do notebook; `ml/preprocessing/filtering.py` | Atendido nesta revisão |
-| Mínimo de 5 visualizações interpretadas | 5 figuras de EDA (`ml/eda.py`), gráfico treino × validação e matrizes de confusão | Atendido |
+| Leitura do bootstrap dataset | `data/bootstrap/motionlab_bootstrap.csv` (versionado, com hash conferido por teste); gerador em `ml/collection/` | Atendido; o dataset é **simulado** |
+| EDA em notebook com estatísticas descritivas | `notebooks/01_eda_bootstrap.ipynb`, escrito e executado no Jupyter sobre o dataset versionado | Atendido |
+| Tratamento de dados com justificativa | Seção 5 do notebook 01 (ausentes, limites, ruído, janelas, atributos, codificação e normalização); `ml/preprocessing/` | Atendido |
+| Mínimo de 5 visualizações interpretadas | 10 visualizações no notebook 01 e 7 no notebook 02, todas geradas por código e seguidas de interpretação; cada experimento ainda grava 5 figuras de EDA (`ml/eda.py`) | Atendido |
 | Holdout | `split_windows_grouped`: participantes de teste reservados antes da EDA | Atendido |
 | Validação cruzada | `StratifiedGroupKFold` (5 folds, estratificado por classe e agrupado por participante), com `GroupKFold` como alternativa quando uma classe não aparece em grupos suficientes (`ml/validation.py`) | Atendido; o k-fold estratificado comum vazaria janelas sobrepostas da mesma pessoa |
 | Leave-One-Out | `LeaveOneGroupOut` (um participante por vez) | Atendido; LOO por janela não é aplicável (janelas sobrepostas) |

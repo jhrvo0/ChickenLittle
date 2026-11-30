@@ -47,7 +47,7 @@ Contrato completo e exemplos para o frontend: [motionlab_ml_api.md](motionlab_ml
 
 | Requisito original | Classificação | Evidência / limite |
 |---|---|---|
-| Bootstrap, EDA em notebook, estatísticas e preparação justificada | Atendido | `notebooks/motionlab_bootstrap.ipynb`, gerado e executado sobre o corpus do run; lê dados, separa grupos, calcula estatísticas, explica filtro causal, flags e scaler |
+| Bootstrap, EDA em notebook, estatísticas e preparação justificada | Atendido | Na Fase C, um notebook gerado por `ml/academic_notebook.py` sobre o corpus do run. Desde 30/11 a análise está em `notebooks/01_eda_bootstrap.ipynb`, que lê o dataset versionado, separa grupos, calcula estatísticas e mostra o filtro causal, as janelas e a padronização |
 | Mínimo de cinco visualizações interpretadas | Atendido | Cinco figuras EDA de desenvolvimento, SVG/PNG, interpretações no manifesto e notebook; uma figura comparativa adicional com matrizes |
 | Holdout e validação cruzada | Atendido | Manifesto reserva participante de teste antes da EDA; GroupKFold reajusta modelos e scaler só no desenvolvimento |
 | Leave-One-Out quando aplicável | Atendido com justificativa | LOGO exclui grupo inteiro; LOO por janela sobreposta criaria dependência. Com quatro grupos de desenvolvimento, LOGO e GroupKFold podem coincidir |

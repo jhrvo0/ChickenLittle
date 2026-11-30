@@ -1,4 +1,9 @@
-"""Notebook executável de EDA/preparação e análise dos artefatos de um run identificado."""
+"""Resumo automático, em notebook, dos artefatos de um experimento qualquer.
+
+A análise principal do projeto está nos notebooks escritos à mão: `notebooks/01_eda_bootstrap.ipynb`
+(EDA e preparação) e `notebooks/02_modelagem_validacao.ipynb` (modelagem e validação). Este gerador
+serve para inspecionar outras execuções, como a da coorte de demonstração da stack Docker.
+"""
 from __future__ import annotations
 
 import argparse
@@ -28,16 +33,20 @@ def build_notebook(run_dir, destination):
     def code(source):
         stream = io.StringIO()
         with contextlib.redirect_stdout(stream):
-            exec(compile(source, "motionlab_bootstrap.ipynb", "exec"), namespace)
+            exec(compile(source, "resumo_do_experimento.ipynb", "exec"), namespace)
         cells.append({"cell_type": "code", "metadata": {}, "source": source,
                       "execution_count": sum(c["cell_type"] == "code" for c in cells) + 1,
                       "outputs": [{"output_type": "stream", "name": "stdout", "text": stream.getvalue()}]})
 
-    markdown("# MotionLab: bootstrap, preparação e avaliação agrupada\n\n"
-             "Corpus exclusivamente simulado nesta demonstração. As métricas caracterizam este corpus; "
-             "desempenho físico permanece PENDING. O holdout é reservado antes da EDA. "
-             "Este notebook foi executado pelo gerador `python -m ml.academic_notebook`; cada saída de código vem da execução da célula. "
-             "Para repetir no Jupyter, execute a partir da raiz do projeto com as dependências do lock.")
+    simulated = manifest.get("software_only", True)
+    markdown("# MotionLab: resumo automático de um experimento\n\n"
+             f"Experimento `{manifest['experiment_id']}`, coorte `{manifest['cohort']}`. "
+             + ("Os dados são simulados: as métricas descrevem o simulador, e a validação no hardware está pendente. "
+                if simulated else "Os dados foram declarados como coleta real; a medição na placa está pendente. ")
+             + "O conjunto de teste é reservado antes da análise exploratória.\n\n"
+             "Este notebook foi produzido pelo gerador `python -m ml.academic_notebook`; cada saída de código vem da "
+             "execução da célula. A análise completa do projeto, com código e interpretação, está em "
+             "`notebooks/01_eda_bootstrap.ipynb` e `notebooks/02_modelagem_validacao.ipynb`.")
     code("from pathlib import Path\nimport os, json\n"
          f"RUN = Path(os.environ.get('MOTIONLAB_RUN_DIR', {shown_run!r}))\n"
          "manifest = json.loads((RUN / 'manifest.json').read_text(encoding='utf-8'))\n"
@@ -88,10 +97,9 @@ def build_notebook(run_dir, destination):
                       "source": f"### Figura {index}\n\n![Figura {index}](attachment:{filename})\n\n{figure['interpretation']}",
                       "attachments": {filename: {"image/png": content}}})
     markdown("## Baselines, comparação, estabilidade e limites\n\n"
-             "A árvore de profundidade 1 é um baseline aprendido simples e de baixa capacidade, separado dos modelos comparados "
-             "(árvore, floresta, MLP e, quando habilitados, KNN e AdaBoost). "
+             "O baseline aprendido, quando habilitado, é a regressão logística: o modelo mais simples capaz de prever as quatro "
+             "classes. Ele fica separado dos modelos comparados (árvore, floresta, MLP e, quando habilitados, KNN e AdaBoost). "
              "As regras são uma referência de domínio adicional, sem treino estatístico. "
-             "A grade 3/5/7 da árvore é pequena, explícita e compatível com o orçamento embarcado. "
              "O k-fold agrupado (estratificado por classe quando possível) e o LOGO preservam os participantes; quando os números de folds coincidem são a mesma partição, não duas evidências independentes. "
              "A CV reutilizada no tuning é descritiva. O teste externo não escolhe hiperparâmetros. "
              "Diferenças entre treino, validação e teste abaixo ajudam a investigar sobreajuste; escores baixos em todos sugerem capacidade insuficiente ou dados difíceis, sem diagnóstico causal automático.")
@@ -185,7 +193,7 @@ def build_notebook(run_dir, destination):
                   "attachments": {"models.png": {"image/png": base64.b64encode(image_stream.getvalue()).decode()}}})
     markdown("## Rastreabilidade e interpretação crítica\n\n"
              "Examinar a classe com menor recall e as confusões recorrentes, além de F1 agregado. "
-             "A proximidade entre regras e modelos no simulador pode refletir o próprio gerador; não comprova vantagem de ML em pessoas reais. "
+             "Resultados obtidos com dados simulados descrevem o simulador; não comprovam desempenho com pessoas. "
              "Desvio entre folds não é intervalo de confiança. A seleção usa validação e estimativas de memória; "
              "a latência é medida em Python no host do experimento. Não há benchmark físico. "
              "O run MLflow abaixo contém parâmetros, modelos e artefatos desta execução.")
@@ -207,9 +215,9 @@ def build_notebook(run_dir, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_dir")
-    parser.add_argument("--output", default="notebooks/motionlab_bootstrap.ipynb")
+    parser.add_argument("--output", help="Padrão: resumo_do_experimento.ipynb dentro da pasta do experimento.")
     args = parser.parse_args()
-    print(build_notebook(args.run_dir, args.output))
+    print(build_notebook(args.run_dir, args.output or Path(args.run_dir) / "resumo_do_experimento.ipynb"))
 
 
 if __name__ == "__main__":
