@@ -254,8 +254,11 @@ def build(run_dir, output):
         "samples": manifest["samples"], "windows": manifest["windows"], "split": manifest["split"],
         "class_distribution_development": manifest["eda"]["class_distribution"],
         "descriptive_statistics_development": descriptive_statistics(run),
+        "hyperparameter_profile": search.get("profile"),
+        # A grade avaliada e os vencedores na borda vão junto: a Tabela 2 do relatório é conferida contra eles.
         "hyperparameter_search": {name: {"best_params": fam.get("best_params"), "best_cv_f1_macro": fam.get("best_cv_f1_macro"),
-                                         "combinations": fam.get("evaluated_combinations")}
+                                         "combinations": fam.get("evaluated_combinations"),
+                                         "search_space": fam.get("search_space"), "boundary_hits": fam.get("boundary_hits")}
                                   for name, fam in search.get("models", {}).items()},
         "cross_validation": {method: {"method": validation[method].get("method"),
                                       "n_splits": validation[method].get("n_splits"),
