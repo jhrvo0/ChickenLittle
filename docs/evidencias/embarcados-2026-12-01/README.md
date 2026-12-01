@@ -29,3 +29,15 @@ Clone limpo, sem PlatformIO instalado antes, com a plataforma fixada em [`firmwa
 | `esp32dev-iot-example` | SUCCESS | 55.560 B (17,0%) | 927.817 B (70,8%), +2.464 B |
 
 Latência e memória do modelo **na placa** continuam sem medição (bloco 3).
+
+## Tarefa do LCD só com LCD físico
+
+Sem LCD (padrão, `MOTIONLAB_LCD_HW_ENABLED=0`), a `TaskLcdDisplay` deixou de ser criada; a tarefa serial monta o quadro 20×4 da interface antiga só quando vai enviá-lo. Build ([`build-firmware-sem-tarefa-lcd.log`](build-firmware-sem-tarefa-lcd.log)), sem avisos do compilador:
+
+| Ambiente | Resultado | RAM estática | Flash (app) |
+|---|---|---|---|
+| `esp32dev` | SUCCESS | 55.380 B (16,9%) | 911.373 B (69,5%) |
+| `esp32dev-iot-example` | SUCCESS | 55.688 B (17,0%) | 927.037 B (70,7%) |
+| `esp32dev` com `-D MOTIONLAB_LCD_HW_ENABLED=1` | SUCCESS | 55.508 B (16,9%) | 923.597 B (70,5%) |
+
+A RAM estática subiu 128 B (buffers estáticos da montagem do quadro); em troca, sem LCD, a pilha de 3.072 B da tarefa e seu controle deixam de ser alocados no boot. O ganho real de memória livre só aparece no `DIAG` da placa (`min_heap`), ainda não medido.

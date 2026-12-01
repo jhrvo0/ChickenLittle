@@ -27,9 +27,9 @@ Montagem atual, sem LCD: [ligações verificadas](../../docs/bench_verified_wiri
 
 ---
 
-## 1. Topologia: 5 tarefas no núcleo 1 e a tarefa de rede no núcleo 0
+## 1. Topologia: tarefas de aplicação no núcleo 1 e a tarefa de rede no núcleo 0
 
-As **5 tarefas de aplicação** ficam fixadas em `APP_CPU_NUM` (núcleo 1) e se comunicam por **filas FreeRTOS de tamanho fixo** e por um mutex de curta duração (`g_state_mutex`). Filas e mutex são criados uma vez no `setup()` (`xQueueCreate`); se qualquer criação falhar, nenhuma tarefa é criada e a placa fica ociosa, sem fluxo serial, em vez de travar. Não há alocação dinâmica nos laços de tempo real.
+As **4 tarefas de aplicação** (5 com LCD físico) ficam fixadas em `APP_CPU_NUM` (núcleo 1) e se comunicam por **filas FreeRTOS de tamanho fixo** e por um mutex de curta duração (`g_state_mutex`). Filas e mutex são criados uma vez no `setup()` (`xQueueCreate`); se qualquer criação falhar, nenhuma tarefa é criada e a placa fica ociosa, sem fluxo serial, em vez de travar. Não há alocação dinâmica nos laços de tempo real.
 
 A **sexta tarefa, `MotionIoT`**, só existe quando há configuração privada de rede (`iot_config.local.h`) ou no ambiente `esp32dev-iot-example`. Ela fica fixada em `PRO_CPU_NUM` (núcleo 0), junto da pilha Wi-Fi/lwIP, com prioridade 1 e pilha estática de 4096 bytes. O motivo é que `TaskSensorAcquire` espera o eco do HC-SR04 por até 25 ms com a prioridade mais alta no núcleo 1; no núcleo 0 a rede continua publicando e tratando PUBACK durante essa espera. Essa mudança (revisão de 12/11/2026) compila, mas seu efeito na placa ainda não foi medido.
 
@@ -39,7 +39,7 @@ A **sexta tarefa, `MotionIoT`**, só existe quando há configuração privada de
 | **`TaskGestureInfer`** | `3` (Média-Alta) | `4096 B` | Bloqueio em `g_q_sensor_infer` (`portMAX_DELAY`) | Filtro causal (`tinyml_filter_step`), buffer circular (`W=10`), extração das 11 features canônicas, inferência TinyML (`tinyml_infer_proba`) e estabilizador temporal com cooldown. |
 | **`TaskPetDomain`** | `2` (Média) | `4096 B` | `1000 ms` (`1 Hz`) + bloqueio em `g_q_cmd_pet` | Máquina de estados autoritativa do Pet (`pet_tick`, comandos, gestos, evolução) e persistência NVS com CRC32, skip sem mudança e throttle de `30 s`. |
 | **`TaskSerialComm`** | `2` (Média) | `4096 B` | Varredura cooperativa (`5 ms`) | Único proprietário da `UART0` (`115200 baud`). Fluxo 100% puro JSON Lines v1 (`CORE_DEBUG_LEVEL=0`), parser Rx tolerante a falhas e telemetria `DIAG`. |
-| **`TaskLcdDisplay`** | `1` (Baixa) | `3072 B` | `vTaskDelayUntil` (`200 ms` / `5 Hz`) | Formatação 20×4 (`lcd_format_pet_frame`) enviada ao notebook. A escrita no LCD físico via I²C PCF8574 a 100 kHz só ocorre com `MOTIONLAB_LCD_HW_ENABLED=1` (padrão 0, LCD fora da montagem). |
+| **`TaskLcdDisplay`** | `1` (Baixa) | `3072 B` | `vTaskDelayUntil` (`200 ms` / `5 Hz`) | **Só é criada com `MOTIONLAB_LCD_HW_ENABLED=1`** (padrão 0, LCD fora da montagem). Monta o quadro 20×4 (`compose_display_frame`) e o escreve no LCD via I²C PCF8574 a 100 kHz. Sem LCD, a `TaskSerialComm` monta o mesmo quadro só quando vai enviá-lo ao notebook (`lcd_frame`), e `hwm_l` fica 0 no `DIAG`. |
 
 ---
 
@@ -56,7 +56,8 @@ A **sexta tarefa, `MotionIoT`**, só existe quando há configuração privada de
   - `acq_us` / `max_acq_us` (duração da aquisição física)
   - `inf_us` / `max_inf_us` (latência de filtragem + features + inferência TinyML)
   - `q_si`, `q_tx` (ocupação instantânea das filas)
-  - `hwm_s`, `hwm_g`, `hwm_p`, `hwm_c`, `hwm_l` (stack high-water mark em bytes livres de cada task)
+  - `hwm_s`, `hwm_g`, `hwm_p`, `hwm_c`, `hwm_l` (stack high-water mark em bytes livres de cada task; `hwm_l` = 0 sem LCD)
+  - Para medir na placa ao longo de minutos: `python -m terminal.bench monitor --serial-port <porta> --command DIAG` ([roteiro](../../docs/roteiro_bancada_embarcados.md))
   - `heap`, `min_heap` (memória livre atual e mínima histórica)
   - `drop_si`, `drop_tx`, `drop_g`, `to_us`, `nvs_w` (contadores de perda de amostras, timeouts ultrassônicos e gravações NVS)
   - `mdl`, `exp` (identificação explícita do modelo TinyML embarcado e status experimental `AWAITING_REAL_DATA`)

@@ -15,6 +15,8 @@ Este índice separa a descrição atual dos registros produzidos ao longo do des
 ## Hardware
 
 - [Sistemas Embarcados: requisitos × repositório](sistemas_embarcados.md): matriz dos requisitos da disciplina, situação de cada um e dúvidas para os professores (rascunho até a conferência com o enunciado).
+- [Roteiro de bancada](roteiro_bancada_embarcados.md): backup, gravação, medição de latência, memória e pilhas e ensaios longos de Wi-Fi/MQTT, com o modelo do relato.
+- [Plano do LED como atuador](plano_atuador_led.md): só se o enunciado exigir; para aprovação antes de qualquer código.
 - [Ligações vigentes da bancada](bench_verified_wiring.md), [netlist sem LCD](../hardware/netlist/motionpet_atual_sem_lcd.json) e [diagrama Wokwi atual](../hardware/wokwi/montagem_atual/diagram.json): referências da montagem atual.
 - [Segurança elétrica](hardware_safety.md): restrições e cuidados; partes sobre LCD dizem respeito à montagem histórica.
 - [Hardware e CAD](../hardware/README.md): geradores e artefatos de projetos anteriores; confira a montagem antes de usar diagramas com LCD.

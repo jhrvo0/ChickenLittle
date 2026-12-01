@@ -30,7 +30,27 @@ def test_lcd_init_and_boot_animation_only_run_when_hardware_enabled():
         assert guard < setup.index(call) < end, call
     # O quadro virtual continua sendo montado para o notebook, mesmo sem LCD físico.
     assert "lcd_format_pet_frame(&g_shared_pet_state" in setup[end:]
-    assert "TaskLcdDisplay," in setup
+
+
+def test_lcd_task_is_only_created_when_hardware_enabled():
+    setup = _setup_body()
+    task = setup.index("TaskLcdDisplay,")
+    guard = setup.rindex("#if MOTIONLAB_LCD_HW_ENABLED", 0, task)
+    assert guard < task < setup.index("#endif", task)
+    # A própria tarefa e o driver só são compilados com LCD físico.
+    definition = MAIN.index("static void TaskLcdDisplay(void *param)")
+    assert MAIN.rindex("#if MOTIONLAB_LCD_HW_ENABLED", 0, definition) > MAIN.rindex("#endif", 0, definition)
+    assert "#if MOTIONLAB_LCD_HW_ENABLED\nstatic LCDDriverContext g_lcd_drv;" in MAIN
+
+
+def test_serial_task_builds_the_notebook_frame_without_lcd_hardware():
+    serial = MAIN[MAIN.index("static void TaskSerialComm"):MAIN.index("static void TaskLcdDisplay")]
+    sync = serial[serial.index("if (send_pet_sync) {"):]
+    guard = sync.index("#if !MOTIONLAB_LCD_HW_ENABLED")
+    assert guard < sync.index("compose_display_frame(") < sync.index("jsonl_serialize_lcd_frame(")
+    # A tarefa do LCD, quando existe, usa a mesma montagem.
+    lcd_task = MAIN[MAIN.index("static void TaskLcdDisplay"):]
+    assert "compose_display_frame(visual_frame_idx, &frame_buf);" in lcd_task[:lcd_task.index("vTaskDelayUntil")]
 
 
 def test_setup_checks_rtos_primitives_before_creating_tasks():

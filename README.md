@@ -115,7 +115,7 @@ O build requer PlatformIO no ambiente virtual (`python -m pip install platformio
 ## Estado e limites
 
 - A interface e os fluxos de software estão implementados; a validação física completa, o desempenho dos gestos com participantes e ensaios longos do fluxo IoT permanecem pendentes.
-- O LCD não faz parte da montagem atual. O firmware só inicializa o barramento I2C (GPIO21/GPIO22) e a animação de boot quando compilado com `MOTIONLAB_LCD_HW_ENABLED=1`; o padrão é 0. A tarefa que monta o quadro 20×4 para o notebook continua existindo e não toca o barramento.
+- O LCD não faz parte da montagem atual. O firmware só inicializa o barramento I2C (GPIO21/GPIO22) e a animação de boot quando compilado com `MOTIONLAB_LCD_HW_ENABLED=1`; o padrão é 0. Sem LCD, a tarefa do LCD também não é criada: o quadro 20×4 da interface antiga sai da tarefa serial, só quando é enviado.
 - O firmware compila do zero com a plataforma fixada em `firmware/platformio.ini` (Espressif 32 7.0.1, Arduino-ESP32 2.0.17), nos ambientes `esp32dev` e `esp32dev-iot-example` ([build de 01/12/2026](docs/evidencias/embarcados-2026-12-01/README.md)). O modelo embarcado é a MLP do experimento de referência; latência, memória livre e folga das pilhas na placa ainda não foram medidas.
 - O envio Wi-Fi/MQTT exige uma configuração local (`firmware/communication/iot_config.local.h`, ignorada pelo Git). Com certificado da CA configurado, a conexão usa TLS; sem certificado, o envio fica desativado, a menos que `MOTIONLAB_ALLOW_INSECURE_LAN` seja habilitado explicitamente para usar TCP sem criptografia em rede local restrita. Um clone limpo compila sem Wi-Fi/MQTT ativo.
 - Áudio, envio real de teclas e controle de apresentações externas precisam de validação manual no ambiente de uso.
