@@ -22,13 +22,38 @@ from ml.experiment import dataset_digest
 import paho.mqtt.client as mqtt
 
 
+def native_compose_command(compose_file=None):
+    """Docker instalado no próprio sistema (macOS, Linux ou Docker Desktop no Windows)."""
+    return ["docker", "compose", "-f",
+            str(compose_file or Path(__file__).resolve().parents[2] / "docker-compose.yml")]
+
+
 def compose_command(compose_file=None):
     """Use Docker nativo no macOS/Linux e preserve a bancada Windows/WSL."""
     if sys.platform == "win32":
         return ["wsl", "-d", "Ubuntu", "--", "docker", "compose", "-f",
                 compose_file or "/mnt/y/src/ChickenLittle/ops/mlops/compose.yaml"]
-    return ["docker", "compose", "-f",
-            str(compose_file or Path(__file__).resolve().parents[2] / "docker-compose.yml")]
+    return native_compose_command(compose_file)
+
+
+def select_compose_command(compose_file=None, mode="auto"):
+    """Escolhe como chamar o Compose: `native`, `wsl` ou `auto`.
+
+    No Windows, `auto` usa o Docker nativo quando o comando `docker` existe (Docker Desktop) e o
+    arquivo indicado não é um caminho do WSL (`/mnt/...`); caso contrário mantém a bancada WSL.
+    """
+    import shutil
+
+    if mode not in ("auto", "native", "wsl"):
+        raise ValueError("Modo do Docker: auto, native ou wsl.")
+    if mode == "native":
+        return native_compose_command(compose_file)
+    if mode == "wsl":
+        return compose_command(compose_file)
+    wsl_path = isinstance(compose_file, str) and compose_file.startswith("/mnt/")
+    if sys.platform == "win32" and shutil.which("docker") and not wsl_path:
+        return native_compose_command(compose_file)
+    return compose_command(compose_file)
 
 
 def wait_for(fn, timeout=180):
@@ -68,7 +93,8 @@ def verify(args):
             return response.status, json.load(response)
 
     def compose(*command):
-        result = subprocess.run([*compose_command(args.compose_file), *command], capture_output=True, text=True, timeout=45)
+        base = select_compose_command(args.compose_file, getattr(args, "docker", "auto"))
+        result = subprocess.run([*base, *command], capture_output=True, text=True, timeout=45)
         if result.returncode:
             raise RuntimeError(result.stderr[-2000:])
         return result.stdout
@@ -125,7 +151,8 @@ def verify(args):
         record("hyperparameter_search_logged", experiment=search.experiment_id)
         registered = tracking.get_model_version_by_alias("motionlab-gesture-classifier", "demo_selecionado")
         assert registered.tags.get("experiment_id") == state["experiment_id"], "Model Registry não aponta para o modelo publicado."
-        record("model_registry_alias", name="motionlab-gesture-classifier", version=registered.version, alias="demo_selecionado")
+        record("model_registry_alias", registered_model="motionlab-gesture-classifier", version=str(registered.version),
+               alias="demo_selecionado")
         record("identified_airflow_run_and_mlflow_children", airflow=airflow_run, finished_mlflow_children=len(children),
                saved_models=len(logged_models), baseline_runs=sorted(baseline_runs))
         with urlopen(args.dashboard + "/", timeout=5) as response:
@@ -177,31 +204,39 @@ def verify(args):
         assert prediction["dataset_sha256"] == receipt["dataset_sha256"] and prediction["input_origin"] == "demo"
         record("new_mqtt_session_automatically_reaches_dashboard_backend", session_id=prediction["session_id"], label=prediction["label"], model_sha256=prediction["model_sha256"])
         if args.faults:
-            compose("restart", "ingest")
-            wait_for(lambda: "(healthy)" in compose("ps", "ingest"), 30)
-            receipt = publish(new_payload)
-            assert receipt["status"] == "duplicate"
-            record("consumer_restart_preserves_idempotency")
-            compose("stop", "mqtt")
-            compose("start", "mqtt")
-            wait_for(lambda: "(healthy)" in compose("ps", "mqtt"), 30)
-            wait_for(lambda: client.is_connected(), 30)
-            receipt = publish(new_payload)
-            assert receipt["status"] == "duplicate"
-            record("broker_restart_reconnects_consumer")
-            compose("stop", "api")
-            assert http("/api/ml/status", web=True)[0] == 503
-            assert http("/api/live", web=True)[0] == 200
-            compose("start", "api")
-            wait_for(lambda: http("/api/ml/status", web=True)[0] == 200, 30)
-            restored = wait_for(new_prediction, 30)
-            assert restored["model_sha256"] == prediction["model_sha256"]
-            record("api_failure_and_restart_preserve_dashboard_and_predictions")
-            compose("stop", "mlflow")
-            assert http("/v1/status")[1]["status"] == "ready"
-            compose("start", "mlflow")
-            wait_for(lambda: "(healthy)" in compose("ps", "mlflow"), 60)
-            record("mlflow_restart_does_not_interrupt_published_inference")
+            try:
+                compose("restart", "ingest")
+                wait_for(lambda: "(healthy)" in compose("ps", "ingest"), 30)
+                receipt = publish(new_payload)
+                assert receipt["status"] == "duplicate"
+                record("consumer_restart_preserves_idempotency")
+                compose("stop", "mqtt")
+                compose("start", "mqtt")
+                wait_for(lambda: "(healthy)" in compose("ps", "mqtt"), 30)
+                wait_for(lambda: client.is_connected(), 30)
+                receipt = publish(new_payload)
+                assert receipt["status"] == "duplicate"
+                record("broker_restart_reconnects_consumer")
+                compose("stop", "api")
+                assert http("/api/ml/status", web=True)[0] == 503
+                assert http("/api/live", web=True)[0] == 200
+                compose("start", "api")
+                wait_for(lambda: http("/api/ml/status", web=True)[0] == 200, 30)
+                restored = wait_for(new_prediction, 30)
+                assert restored["model_sha256"] == prediction["model_sha256"]
+                record("api_failure_and_restart_preserve_dashboard_and_predictions")
+                compose("stop", "mlflow")
+                assert http("/v1/status")[1]["status"] == "ready"
+                compose("start", "mlflow")
+                wait_for(lambda: "(healthy)" in compose("ps", "mlflow"), 60)
+                record("mlflow_restart_does_not_interrupt_published_inference")
+            finally:
+                # Um check que quebra no meio não pode deixar a stack com serviço parado.
+                for service in ("mqtt", "api", "mlflow"):
+                    try:
+                        compose("start", service)
+                    except (RuntimeError, OSError, subprocess.SubprocessError):
+                        pass
         evidence["status"] = "passed"
     except Exception as exc:
         evidence.update(status="failed", error=f"{type(exc).__name__}: {exc}")
@@ -219,7 +254,9 @@ if __name__ == "__main__":
     parser.add_argument("--mqtt-host", default="127.0.0.1")
     parser.add_argument("--mqtt-port", type=int, default=1883)
     parser.add_argument("--data-root", default="data/experiments/phase-c/stack")
-    parser.add_argument("--compose-file", help="Compose local; no Windows, caminho visto pelo WSL.")
+    parser.add_argument("--compose-file", help="Compose local; na bancada Windows/WSL, caminho visto pelo WSL.")
+    parser.add_argument("--docker", choices=("auto", "native", "wsl"), default="auto",
+                        help="Como chamar o Docker; auto usa o Docker Desktop no Windows quando existe.")
     parser.add_argument("--output", default="data/experiments/phase-c/integration.json")
     parser.add_argument("--faults", action="store_true")
     verify(parser.parse_args())

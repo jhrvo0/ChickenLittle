@@ -139,19 +139,19 @@ python -m ml.report_assets data/experiments/synthetic/$ID --output reports/figur
 
 ## 4. Stack Docker (5 a 15 minutos na primeira vez)
 
-Construir as duas imagens do projeto, uma vez só, e subir:
+Um único comando constrói as duas imagens do projeto e sobe tudo:
 
 ```bash
-docker compose build api airflow
+docker compose up --build -d
 ```
-```bash
-docker compose up -d
-```
+
+A interface do Airflow é opcional:
+
 ```bash
 docker compose --profile console up -d --no-deps airflow-ui
 ```
 
-Esperar 1 a 2 minutos e conferir:
+O DAG leva de 2 a 3 minutos (busca de hiperparâmetros, treino e registro no MLflow). Depois disso, conferir:
 ```bash
 docker compose ps -a
 ```
@@ -175,8 +175,11 @@ Se algum serviço não estiver assim: `docker compose logs <serviço>`.
 python ops/mlops/verify_stack.py --faults
 ```
 
-**Esperado:** 14 checks com `"status": "passed"` e o status final `passed`. O teste derruba e
+**Esperado:** 15 checks com `"status": "passed"` e o status final `passed`. O teste derruba e
 reinicia serviços de propósito (tolerância a falhas); é normal ver containers reiniciando.
+
+No Windows o script usa o Docker Desktop quando o comando `docker` existe. Para a bancada com
+Docker dentro do WSL, passe `--docker wsl --compose-file /mnt/<caminho>/docker-compose.yml`.
 
 ---
 
@@ -256,8 +259,9 @@ Nunca use `-v` (apaga os volumes). No terminal do dashboard do passo 8: `Ctrl+C`
 |---|---|
 | `zsh: command not found: python` | Ambiente não ativado: `source .venv/bin/activate` (Windows: `.\.venv\Scripts\Activate.ps1`) |
 | `no such file or directory: ID` | Digitou `<ID>` literalmente. Use a variável `$ID` do passo 3.1 ou o nome real da pasta |
-| `image "motionlab-runtime:phase-c": already exists` | Builds paralelos da mesma imagem. Rode `docker compose build api airflow` antes do `up` |
-| `pull access denied for motionlab-airflow` | A imagem do Airflow é local. Rode `docker compose build api airflow` antes do `up` |
+| `image "motionlab-runtime:phase-c": already exists` ou `pull access denied for motionlab-airflow` | Acontecia em versões antigas do repositório. Atualize com `git pull`; se persistir, rode `docker compose build api airflow` e repita o `up` |
+| `airflow` em `Exited (2)` com `pipefail: invalid option name` | Clone antigo feito no Windows, com script em CRLF. Atualize o repositório: o comando agora fica no próprio Compose |
+| `airflow` em `Exited (1)` com `Permission denied: '/workspace/data/pipeline/snapshots'` | Versão antiga da stack no Windows ou no Linux. Atualize o repositório e suba de novo: o `airflow-init` ajusta as permissões das pastas |
 | `input/output error` em `/var/lib/desktop-containerd/...` ou build parado sem progresso | Disco cheio. Libere 30 GB ou mais, depois Docker Desktop → Troubleshoot → **Clean / Purge data** e refaça o passo 4 |
 | Página "Use o endereço local informado" | Abriu por `localhost`; troque por `127.0.0.1` |
 | MLflow não abre no Mac | Receptor AirPlay ocupando a porta 5000 (ver passo 6) |

@@ -87,17 +87,37 @@ services:
     pull_policy: never
     user: "0:0"
     entrypoint: /bin/sh
-    command: ["-c", "chown 50000:0 /opt/airflow/runtime && chmod 775 /opt/airflow/runtime"]
+    # O Airflow roda como usuário comum (uid 50000). Este passo entrega a ele o volume de trabalho
+    # e deixa graváveis as pastas de dados que as tarefas do DAG usam. Sem isso o DAG falha com
+    # "Permission denied" no Docker Desktop do Windows e no Linux, onde as pastas criadas pelos
+    # outros serviços pertencem ao root.
+    command:
+      - "-c"
+      - >-
+        chown 50000:0 /opt/airflow/runtime && chmod 775 /opt/airflow/runtime &&
+        mkdir -p /workspace/data/pipeline/snapshots /workspace/data/experiments &&
+        chmod -R a+rwX /workspace/data/pipeline /workspace/data/experiments
     network_mode: none
     mem_limit: 32m
-    volumes: ["airflow-home:/opt/airflow/runtime"]
+    volumes:
+      - airflow-home:/opt/airflow/runtime
+      - ${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data
   airflow:
     image: motionlab-airflow:phase-c
     build: {context: ../.., dockerfile: ops/mlops/Dockerfile.airflow}
     init: true
     mem_limit: 1400m
     cpus: 1.0
-    command: ["bash", "/workspace/ops/mlops/airflow-demo.sh"]
+    # Comando escrito aqui, e não num script .sh montado: num clone feito no Windows o Git grava
+    # CRLF, e o bash do container recusa o script ("pipefail: invalid option name").
+    # Tasks reais no runtime do Airflow, sem manter scheduler e interface na memória.
+    command:
+      - bash
+      - -c
+      - >-
+        set -euo pipefail;
+        airflow db migrate;
+        airflow dags test motionlab_experiment --conf '{"cohort":"demo"}'
     environment: &airflow-env
       AIRFLOW_HOME: /opt/airflow/runtime
       CONNECTION_CHECK_MAX_COUNT: "0"
