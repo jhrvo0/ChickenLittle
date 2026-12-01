@@ -903,8 +903,12 @@
 
   // ---------------------------------------------------------------- 05.2 · busca de hiperparâmetros (Grid Search)
   const PARAM_PT = {lr_c: 'C', dt_max_depth: 'profundidade', dt_min_samples_leaf: 'mín. por folha', rf_n_estimators: 'árvores', rf_max_depth: 'profundidade',
-    rf_min_samples_leaf: 'mín. por folha', mlp_hidden_layers: 'camadas', mlp_alpha: 'alpha', knn_n_neighbors: 'k', knn_weights: 'pesos', ada_n_estimators: 'estimadores', ada_learning_rate: 'taxa'};
-  const paramText = params => Object.entries(params || {}).map(([k, v]) => `${PARAM_PT[k] || k} ${Array.isArray(v) ? v.join('×') : typeof v === 'number' ? String(v).replace('.', ',') : v}`).join(' · ');
+    rf_min_samples_leaf: 'mín. por folha', mlp_hidden_layers: 'camadas', mlp_alpha: 'alpha', knn_n_neighbors: 'k', knn_weights: 'pesos', ada_n_estimators: 'estimadores', ada_learning_rate: 'taxa', ada_base_depth: 'profundidade da base'};
+  const VALUE_PT = {distance: 'distância', uniform: 'uniforme'};
+  // Profundidade nula no experimento é árvore sem limite; listas são as camadas da MLP.
+  const paramValue = v => v === null || v === undefined ? 'sem limite' : Array.isArray(v) ? v.join('×') : typeof v === 'number' ? String(v).replace('.', ',') : (VALUE_PT[v] || String(v));
+  const paramText = params => Object.entries(params || {}).map(([k, v]) => `${PARAM_PT[k] || k} ${paramValue(v)}`).join(' · ');
+  const SEARCH_PROFILE_PT = {full: 'grade completa', compact: 'grade compacta'};
   /** Resultado da busca por família de modelo: todas as combinações avaliadas e a escolhida. Pura. */
   function gridSearchView(search) {
     const models = search && search.status === 'evaluated' && search.models && typeof search.models === 'object' ? search.models : null;
@@ -918,13 +922,14 @@
           text: paramText(t.params), chosen: JSON.stringify(t.params || {}) === best}))};
     }).filter(r => r.trials.length);
     if (!rows.length) return null;
-    return {rows, total: rows.reduce((a, r) => a + r.combos, 0), method: search.method === 'random' ? 'Random Search' : 'Grid Search', caveat: search.caveat || ''};
+    return {rows, total: rows.reduce((a, r) => a + r.combos, 0), method: search.method === 'random' ? 'Random Search' : 'Grid Search',
+      profile: SEARCH_PROFILE_PT[search.profile] || '', caveat: search.caveat || ''};
   }
   function renderGridSearch(root, search, tuning) {
     const view = gridSearchView(search);
     if (!view) { renderTuning(root, tuning); return; }        // experimentos antigos só têm o ajuste da árvore
     const head = el('header', 'panel-head'), title = el('div');
-    title.append(el('span', 'eyebrow', `Hiperparâmetros · ${view.method}`), el('h2', '', `${view.total} combinações avaliadas`));
+    title.append(el('span', 'eyebrow', `Hiperparâmetros · ${view.method}${view.profile ? ' · ' + view.profile : ''}`), el('h2', '', `${view.total} combinações avaliadas`));
     const legend = el('div', 'legend'); legend.append(el('span', 'lg fold', 'combinação'), el('span', 'lg test', 'escolhida'));
     head.append(title, legend);
     const W = Math.max(420, Math.round(root.clientWidth || 640)), rowH = 46, top = 30, labelW = Math.min(190, Math.round(W * 0.26)), textW = Math.min(300, Math.round(W * 0.34));

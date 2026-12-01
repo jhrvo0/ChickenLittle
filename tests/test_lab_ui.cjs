@@ -197,8 +197,19 @@ test('Grid Search: todas as combinações por modelo e a escolhida; experimento 
   assert.equal(view.method, 'Grid Search'); assert.equal(view.total, 5);
   assert.deepEqual(Array.from(view.rows, r => r.name), ['logistic_regression_baseline', 'mlp_compact', 'knn']);      // mesma ordem da comparação de modelos
   const knn = view.rows[2];
-  assert.equal(knn.bestText, 'k 3 · pesos distance'); assert.deepEqual(Array.from(knn.trials, t => t.chosen), [false, true]);
+  assert.equal(knn.bestText, 'k 3 · pesos distância'); assert.deepEqual(Array.from(knn.trials, t => t.chosen), [false, true]);
   assert.equal(view.rows[0].bestText, 'C 100'); assert.equal(view.rows[1].bestText, 'camadas 32×16 · alpha 0,0001');
   assert.equal(ML.gridSearchView({status: 'not_requested'}), null); assert.equal(ML.gridSearchView(null), null);
   assert.equal(ML.gridSearchView({...search, method: 'random'}).method, 'Random Search');
+  // Profundidade nula é árvore sem limite; a profundidade do estimador base do AdaBoost tem nome próprio; o perfil da grade aparece.
+  assert.equal(view.profile, ''); assert.equal(ML.gridSearchView({...search, profile: 'compact'}).profile, 'grade compacta');
+  assert.equal(ML.gridSearchView({...search, profile: 'full'}).profile, 'grade completa');
+  const deep = ML.gridSearchView({status: 'evaluated', method: 'grid', profile: 'full', models: {
+    decision_tree: {best_params: {dt_max_depth: null, dt_min_samples_leaf: 1}, best_cv_f1_macro: 0.909, evaluated_combinations: 2, trials: [
+      {params: {dt_max_depth: 16, dt_min_samples_leaf: 1}, cv_f1_macro: 0.9}, {params: {dt_max_depth: null, dt_min_samples_leaf: 1}, cv_f1_macro: 0.909}]},
+    adaboost: {best_params: {ada_n_estimators: 400, ada_learning_rate: 1.0, ada_base_depth: 3}, best_cv_f1_macro: 0.966, evaluated_combinations: 1, trials: [
+      {params: {ada_n_estimators: 400, ada_learning_rate: 1.0, ada_base_depth: 3}, cv_f1_macro: 0.966}]}}});
+  const tree = deep.rows.find(r => r.name === 'decision_tree'), ada = deep.rows.find(r => r.name === 'adaboost');
+  assert.equal(tree.bestText, 'profundidade sem limite · mín. por folha 1'); assert.deepEqual(Array.from(tree.trials, t => t.chosen), [false, true]);
+  assert.equal(ada.bestText, 'estimadores 400 · taxa 1 · profundidade da base 3');
 });
