@@ -74,14 +74,35 @@ def _can_stratify(y, groups, n_splits):
     return True
 
 
-def _fit_diagnosis(train_values, val_values, *, gap_limit=0.10, low_limit=0.60):
-    """Rótulo descritivo; os limiares são convenções do projeto, não testes estatísticos."""
+# Limiares do diagnóstico de ajuste: convenções do projeto, não testes estatísticos (ver `_fit_diagnosis`).
+FIT_GAP_LIMIT = 0.10
+FIT_TRAIN_FLOOR = 0.75
+
+
+def _fit_diagnosis(train_values, val_values, *, gap_limit=FIT_GAP_LIMIT, train_floor=FIT_TRAIN_FLOOR, tolerance=1e-9):
+    """Rótulo descritivo do ajuste a partir do F1-macro médio de treino e de validação nos folds.
+
+    Critérios, nesta ordem:
+    - `pending`: nenhum fold avaliado;
+    - `overfitting`: média(treino) − média(validação) > `gap_limit` (0,10). O sobreajuste é verificado primeiro:
+      treino 0,70 com validação 0,55 é sobreajuste, mesmo com o treino abaixo do piso;
+    - `underfitting`: média(treino) < `train_floor` (0,75), ou seja, o modelo não consegue nem ajustar o treino;
+    - `balanced`: caso contrário.
+
+    Os limiares são convenções do projeto, não testes estatísticos. O piso de 0,75 foi escolhido porque nenhum modelo
+    com capacidade suficiente fica abaixo dele no treino: no experimento de referência (k-fold agrupado e LOGO), as
+    regras e o AdaBoost com tocos (árvores de profundidade 1) ficam entre 0,53 e 0,69, e todos os outros modelos ficam
+    acima de 0,97. Os limiares não foram ajustados olhando o teste reservado: a função só recebe folds do conjunto de
+    desenvolvimento.
+    """
     if not val_values:
         return "pending"
     train, val = float(np.mean(train_values)), float(np.mean(val_values))
-    if train - val > gap_limit:
+    # A tolerância impede que um valor exatamente no limiar mude de rótulo por arredondamento
+    # de ponto flutuante (0,81 − 0,71 dá 0,10000000000000009).
+    if train - val > gap_limit + tolerance:
         return "overfitting"
-    if train < low_limit and val < low_limit:
+    if train < train_floor - tolerance:
         return "underfitting"
     return "balanced"
 

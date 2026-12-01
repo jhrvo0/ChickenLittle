@@ -15,6 +15,15 @@ import platform
 from pathlib import Path
 
 
+def _fit_rule_text():
+    """Regra do diagnóstico de ajuste, com os limiares lidos de `ml.validation` para o texto não envelhecer."""
+    from ml import validation
+    gap, floor = (f"{value:.2f}".replace(".", ",") for value in (validation.FIT_GAP_LIMIT, validation.FIT_TRAIN_FLOOR))
+    return (f"Diferença treino-validação acima de {gap} é marcada como sobreajuste (critério verificado primeiro); "
+            f"fora isso, F1 de treino abaixo de {floor} é marcado como subajuste, porque o modelo não consegue nem "
+            "ajustar o treino. São limiares do projeto, não testes estatísticos.")
+
+
 def build_notebook(run_dir, destination):
     run = Path(run_dir).resolve()
     manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
@@ -128,9 +137,8 @@ def build_notebook(run_dir, destination):
     if any(m.get("train_f1_macro_mean") is not None for m in cv_models.values()):
         markdown("## Estabilidade, sobreajuste e subajuste\n\n"
                  "Para cada modelo, o gráfico compara o F1 no treino de cada fold com o F1 na validação do mesmo fold, e a barra "
-                 "de erro mostra o desvio entre folds. Diferença treino-validação acima de 0,10 é marcada como sobreajuste; "
-                 "treino e validação abaixo de 0,60 como subajuste. São limiares do projeto, não testes estatísticos. "
-                 "O KNN com pesos por distância sempre acerta o próprio treino (cada ponto é vizinho de si mesmo), então a sua "
+                 "de erro mostra o desvio entre folds. " + _fit_rule_text() + " "
+                 "O KNN com um só vizinho, ou com pesos por distância, sempre acerta o próprio treino (cada ponto é vizinho de si mesmo), então a sua "
                  "diferença mede memorização e não deve ser lida como as das árvores.")
         import matplotlib
         matplotlib.use("Agg")
