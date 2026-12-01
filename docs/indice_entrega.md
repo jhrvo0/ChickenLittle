@@ -54,17 +54,18 @@ HC-SR04 + TCRT5000 ──► ESP32 / FreeRTOS ──┬── USB · JSON Lines 
 
 | Item | Onde está |
 |---|---|
-| Tarefas FreeRTOS (aquisição, inferência, comunicação, rede) com prioridades e filas estáticas | [`firmware/main/main.cpp`](../firmware/main/main.cpp), [arquitetura](../firmware/main/README.md) |
+| Tarefas FreeRTOS com prioridades e filas de tamanho fixo: cinco no núcleo 1 (aquisição, inferência, domínio, serial, quadro 20×4) e a de rede no núcleo 0 | [`firmware/main/main.cpp`](../firmware/main/main.cpp), [arquitetura](../firmware/main/README.md) |
 | Driver dos sensores com timeout e proteção contra eco preso | [`firmware/sensors/sensors_driver.cpp`](../firmware/sensors/sensors_driver.cpp) |
 | Protocolo USB JSON Lines v1 com parser estrito, sem alocação dinâmica | [`firmware/communication/jsonl_protocol.cpp`](../firmware/communication/jsonl_protocol.cpp), [especificação](protocol.md) |
-| Classificador TinyML embarcado (MLP exportada para C++) | [`firmware/gestures/`](../firmware/gestures/) |
+| Classificador TinyML embarcado: a MLP 32×16 do experimento de referência, exportada para C++ | [`firmware/gestures/`](../firmware/gestures/), [troca do modelo em 01/12](evidencias/embarcados-2026-12-01/README.md#modelo-do-experimento-final-no-firmware-bloco-2) |
 | Wi-Fi + MQTT 3.1.1 com TLS, QoS 1 e reconexão com backoff | [`firmware/communication/iot_transport.cpp`](../firmware/communication/iot_transport.cpp), [contrato MQTT](mqtt_iot_v1.md) |
+| Build reproduzível: plataforma fixada (Espressif 32 7.0.1, Arduino-ESP32 2.0.17); RAM estática 16,9% e flash 69,6% (`esp32dev`) | [`firmware/platformio.ini`](../firmware/platformio.ini), [build de 01/12/2026](evidencias/embarcados-2026-12-01/README.md) |
 
 ### 2.3 Comunicação e infraestrutura
 
 | Tópico MQTT | Publica | Assina | Conteúdo |
 |---|---|---|---|
-| `motionlab/v1/devices/<id>/samples` | ESP32 (TLS, QoS 1) | consumidor → SQLite | uma amostra por mensagem |
+| `motionlab/v1/devices/<id>/samples` | ESP32 (TLS, QoS 1); na stack Docker, o dispositivo simulado | consumidor → SQLite (bancada); ingestão → PostgreSQL (stack Docker) | uma amostra por mensagem |
 | `motionlab/v1/sessions/{demo,synthetic,real}` | coleta/simulador | ingestão → JSONL → Airflow | sessão rotulada completa |
 | `motionlab/v1/receipts/<sessão>` | ingestão | publicador | recibo com hash SHA-256 |
 
@@ -83,6 +84,7 @@ Aplicação web própria com cinco módulos: **Motion Control** (gestos → aç�
 
 - [README](../README.md) com equipe, execução e limites
 - [Relatório final em formato SBC](Projeto_Embarcados_Grupo5.pdf) ([editável](Projeto_Embarcados_Grupo5.docx))
+- [Matriz de requisitos de Sistemas Embarcados](sistemas_embarcados.md)
 - [Índice completo da documentação](README.md)
 
 ---
@@ -164,6 +166,6 @@ Para reproduzir tudo a partir de um clone: [README › Instalação e execução
 ## 5. Limitações conhecidas e próximos passos
 
 - **Dados reais:** os modelos foram treinados e avaliados com dados simulados. A coleta com participantes reais está planejada ([guia de coleta](real_data_collection_guide.md)), com os participantes de teste reservados antes da análise.
-- **Desempenho na placa:** latência e memória do modelo medidas na ESP32 ainda pendentes; a paridade Python/C++ foi verificada no computador.
-- **Rede:** ensaios longos com quedas prolongadas do broker e tráfego IPv6 ainda não foram realizados.
+- **Desempenho na placa:** o firmware com a MLP do experimento de referência compila (01/12/2026), mas ainda não foi gravado. Latência de inferência, memória livre e folga das pilhas na ESP32 continuam sem medição; a paridade Python/C++ foi verificada só no computador.
+- **Rede:** ensaios longos (10 min), com quedas do broker e do Wi-Fi e com reinício da placa, ainda não foram realizados. O efeito de mover a tarefa de rede para o núcleo 0 (revisão de 12/11) não foi medido. Tráfego IPv6 também não.
 - **Atuador físico:** os gestos acionam música, desenho e slides no computador; não há atuador na placa.

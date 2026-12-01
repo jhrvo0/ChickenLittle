@@ -1,6 +1,8 @@
-# Arquitetura de Firmware e Tarefas FreeRTOS — MotionPet (Ciclo 3)
+# Arquitetura de Firmware e Tarefas FreeRTOS — MotionLab
 
-Este documento descreve a arquitetura multitarefa FreeRTOS efetivamente implementada em `firmware/main/main.cpp` para o `ESP-WROOM-32` (`ESP-IDF v4.4.7` / `framework-arduinoespressif32 @ 2.0.17`).
+Este documento descreve a arquitetura multitarefa FreeRTOS implementada em `firmware/main/main.cpp` e `firmware/communication/iot_transport.cpp` para o `ESP-WROOM-32` (`ESP-IDF v4.4` / `framework-arduinoespressif32 @ 3.20017`, Arduino-ESP32 2.0.17). A versão da plataforma está fixada em `firmware/platformio.ini` (`platformio/espressif32 @ 7.0.1`): o transporte MQTT usa a configuração do ESP-MQTT do IDF 4.4 e não compila com o Arduino-ESP32 3.x. Último build verificado: [01/12/2026](../../docs/evidencias/embarcados-2026-12-01/README.md).
+
+Nomes como `TaskPetDomain`, `pet_*` e `MOTIONPET_*` vêm do projeto anterior (MotionPet) e foram mantidos no código; a lógica do pet continua rodando, mas a aplicação atual é o MotionLab.
 
 ## Extensão IoT da Fase E (somente software, 11/11/2026)
 
@@ -17,19 +19,23 @@ Copiar `communication/iot_config.example.h` para `communication/iot_config.local
 .\.venv\Scripts\python.exe -m platformio run -d firmware -e esp32dev-iot-example
 ```
 
+No Linux ou macOS: `python -m platformio run -d firmware -e <ambiente>`, com o ambiente virtual ativo.
+
 `IOT_DIAG` (curto ou `pet_command` JSONL) devolve estado, IDs, ocupação, descartes, PUBACKs, reconexões, erros de publicação e high-water mark em um `ack` v1. Não imprime credenciais nem texto fora do JSONL. O `DIAG` original é preservado. Contrato completo e procedimento físico: `docs/motionlab_fase_e.md` (raiz do projeto). Build e mocks não são validação física de RF, sensores, heap ou latência.
 
-Montagem atual: [guia integrado I²C](../../docs/bench_assembly_guide.md). `main.cpp` seleciona o HAL PCF8574; GPIO21=SDA e GPIO22=SCL, backpack em 3V3 sem conversor. O modo de quatro bits existe entre o expansor e o HD44780, não como seis fios da ESP32 ao LCD.
+Montagem atual, sem LCD: [ligações verificadas](../../docs/bench_verified_wiring.md). O LCD foi retirado em 10/11/2026; com `MOTIONLAB_LCD_HW_ENABLED=0` (padrão, em `pinout_config.h`) o firmware não inicializa o I²C, não toca a animação de boot e não escreve no barramento. O [guia com LCD](../../docs/bench_assembly_guide.md) fica como histórico. O potenciômetro também saiu da montagem (`DEFAULT_POT_ENABLED=false`, GPIO36 não é lido).
 
 ---
 
-## 1. Topologia de 5 Tarefas Independentes em `APP_CPU_NUM`
+## 1. Topologia: 5 tarefas no núcleo 1 e a tarefa de rede no núcleo 0
 
-Para evitar contenção de cache multicore sem benefício mensurável e manter sincronização determinística, todas as **5 tarefas de aplicação** operam fixadas em `APP_CPU_NUM` (Core 1), comunicando-se exclusivamente por **filas estáticas FreeRTOS** e por um semáforo mutex de curta duração (`g_state_mutex`), sem alocação dinâmica de heap nos laços de tempo real:
+As **5 tarefas de aplicação** ficam fixadas em `APP_CPU_NUM` (núcleo 1) e se comunicam por **filas FreeRTOS de tamanho fixo** e por um mutex de curta duração (`g_state_mutex`). Filas e mutex são criados uma vez no `setup()` (`xQueueCreate`); se qualquer criação falhar, nenhuma tarefa é criada e a placa fica ociosa, sem fluxo serial, em vez de travar. Não há alocação dinâmica nos laços de tempo real.
+
+A **sexta tarefa, `MotionIoT`**, só existe quando há configuração privada de rede (`iot_config.local.h`) ou no ambiente `esp32dev-iot-example`. Ela fica fixada em `PRO_CPU_NUM` (núcleo 0), junto da pilha Wi-Fi/lwIP, com prioridade 1 e pilha estática de 4096 bytes. O motivo é que `TaskSensorAcquire` espera o eco do HC-SR04 por até 25 ms com a prioridade mais alta no núcleo 1; no núcleo 0 a rede continua publicando e tratando PUBACK durante essa espera. Essa mudança (revisão de 12/11/2026) compila, mas seu efeito na placa ainda não foi medido.
 
 | Tarefa FreeRTOS | Prioridade | Stack (Bytes) | Período / Gatilho | Responsabilidade Principal |
 | :--- | :---: | :---: | :--- | :--- |
-| **`TaskSensorAcquire`** | `4` (Alta) | `3072 B` | `vTaskDelayUntil` (`70 ms` padrão; `50..500 ms`) | Leitura física do HC-SR04 (timeout `25 ms`), TCRT5000 (`DO` + `AO` opcional em ADC1) e potenciômetro (`ADC1_CH0`). Alimenta `g_q_sensor_infer` e, quando ativa, `g_q_sensor_tx`. |
+| **`TaskSensorAcquire`** | `4` (Alta) | `3072 B` | `vTaskDelayUntil` (`70 ms` padrão; `50..500 ms`) | Leitura física do HC-SR04 (timeout `25 ms`) e do TCRT5000 (`DO` no GPIO35). Alimenta `g_q_sensor_infer`, `g_q_sensor_tx` quando o fluxo USB está ativo e, se houver rede, a fila IoT (cópia sem espera). |
 | **`TaskGestureInfer`** | `3` (Média-Alta) | `4096 B` | Bloqueio em `g_q_sensor_infer` (`portMAX_DELAY`) | Filtro causal (`tinyml_filter_step`), buffer circular (`W=10`), extração das 11 features canônicas, inferência TinyML (`tinyml_infer_proba`) e estabilizador temporal com cooldown. |
 | **`TaskPetDomain`** | `2` (Média) | `4096 B` | `1000 ms` (`1 Hz`) + bloqueio em `g_q_cmd_pet` | Máquina de estados autoritativa do Pet (`pet_tick`, comandos, gestos, evolução) e persistência NVS com CRC32, skip sem mudança e throttle de `30 s`. |
 | **`TaskSerialComm`** | `2` (Média) | `4096 B` | Varredura cooperativa (`5 ms`) | Único proprietário da `UART0` (`115200 baud`). Fluxo 100% puro JSON Lines v1 (`CORE_DEBUG_LEVEL=0`), parser Rx tolerante a falhas e telemetria `DIAG`. |

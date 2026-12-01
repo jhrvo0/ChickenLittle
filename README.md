@@ -110,12 +110,13 @@ node --test tests/test_lab_ui.cjs tests/test_web_ui.cjs tests/test_guide_ui.cjs
 .\.venv\Scripts\python.exe -m platformio run -d firmware
 ```
 
-O build requer PlatformIO no ambiente virtual. Testes automatizados e build verificam o software, não substituem ensaios com a placa. A [auditoria da Fase C](docs/motionlab_fase_c.md) descreve a reprodução da integração simulada e os artefatos locais; a stack completa usa Docker e demanda mais recursos.
+O build requer PlatformIO no ambiente virtual (`python -m pip install platformio`); a versão da plataforma está fixada em `firmware/platformio.ini`, porque o transporte MQTT não compila com o Arduino-ESP32 3.x. Testes automatizados e build verificam o software, não substituem ensaios com a placa. A [auditoria da Fase C](docs/motionlab_fase_c.md) descreve a reprodução da integração simulada e os artefatos locais; a stack completa usa Docker e demanda mais recursos.
 
 ## Estado e limites
 
 - A interface e os fluxos de software estão implementados; a validação física completa, o desempenho dos gestos com participantes e ensaios longos do fluxo IoT permanecem pendentes.
-- O firmware ainda inicializa a tarefa e o barramento I2C do LCD (GPIO21/GPIO22) herdados do MotionPet; o LCD não faz parte da montagem atual, e essa tarefa não afeta a leitura dos sensores.
+- O LCD não faz parte da montagem atual. O firmware só inicializa o barramento I2C (GPIO21/GPIO22) e a animação de boot quando compilado com `MOTIONLAB_LCD_HW_ENABLED=1`; o padrão é 0. A tarefa que monta o quadro 20×4 para o notebook continua existindo e não toca o barramento.
+- O firmware compila do zero com a plataforma fixada em `firmware/platformio.ini` (Espressif 32 7.0.1, Arduino-ESP32 2.0.17), nos ambientes `esp32dev` e `esp32dev-iot-example` ([build de 01/12/2026](docs/evidencias/embarcados-2026-12-01/README.md)). O modelo embarcado é a MLP do experimento de referência; latência, memória livre e folga das pilhas na placa ainda não foram medidas.
 - O envio Wi-Fi/MQTT exige uma configuração local (`firmware/communication/iot_config.local.h`, ignorada pelo Git). Com certificado da CA configurado, a conexão usa TLS; sem certificado, o envio fica desativado, a menos que `MOTIONLAB_ALLOW_INSECURE_LAN` seja habilitado explicitamente para usar TCP sem criptografia em rede local restrita. Um clone limpo compila sem Wi-Fi/MQTT ativo.
 - Áudio, envio real de teclas e controle de apresentações externas precisam de validação manual no ambiente de uso.
 - Modelos, sessões e resultados locais são ignorados pelo Git; um clone pode não ter o modelo necessário para a fonte ML no host.
