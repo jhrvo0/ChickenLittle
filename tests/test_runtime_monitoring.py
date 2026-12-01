@@ -68,6 +68,44 @@ def test_probe_reports_http_tcp_and_stopped_service(service):
     assert ok is False and latency is None and detail
 
 
+def test_probe_reads_component_health_reports():
+    """O Airflow responde 200 com o agendador parado: a sonda olha o estado de cada componente no corpo."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from ml.monitoring import unhealthy_components
+
+    report = {"metadatabase": {"status": "healthy"}, "scheduler": {"status": "healthy", "latest_scheduler_heartbeat": "x"},
+              "dag_processor": {"status": "healthy"}}
+
+    class Health(BaseHTTPRequestHandler):
+        def log_message(self, *_args): pass
+
+        def do_GET(self):
+            body = json.dumps(report).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = HTTPServer(("127.0.0.1", 0), Health)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/api/v2/monitor/health"
+        assert probe(url)[0] is True
+        report["scheduler"]["status"] = "unhealthy"
+        assert probe(url) == (False, None, "scheduler: unhealthy")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+    # Só o formato "componente → status" é interpretado; outras respostas valem pelo código HTTP.
+    assert unhealthy_components("text/plain", b"OK") == "" and unhealthy_components("application/json", b"nao e json") == ""
+    assert unhealthy_components("application/json", b'{"status": "ready", "model_name": "mlp"}') == ""
+    assert unhealthy_components("application/json", b"{}") == ""
+
+
 def test_stack_monitor_tracks_state_changes_and_survives_bad_probes():
     results = {"http://mlflow:5000/health": (True, 3.2, "HTTP 200"),
                "tcp://mqtt:1883": (False, None, "ConnectionRefusedError"),
@@ -180,8 +218,10 @@ def test_monitor_endpoint_reports_services_ingestion_and_inference(service, tmp_
     try:
         empty = service.monitor_summary()
         assert [(s["name"], s["status"]) for s in empty["services"]] == [("api", "up"), ("mqtt", "pending"), ("mlflow", "pending")]
+        # Fora do Docker a telemetria fica em SQLite; o banco da aplicação (PostgreSQL) só existe na stack.
         assert empty["ingestion"] == {"labelled_sessions": {"real": 0, "synthetic": 0, "demo": 0},
-                                      "last_session_at_iso": None, "telemetry": None}
+                                      "last_session_at_iso": None, "telemetry": None,
+                                      "storage": {"engine": "sqlite", "status": None, "labelled_sessions": None}}
         assert empty["inference"]["sessions_predicted"] == 0 and empty["inference"]["window_accuracy"] is None
         assert empty["inference"]["unseen_window_accuracy"] is None
 
@@ -228,6 +268,26 @@ def test_live_device_prediction_carries_a_timeline_of_recent_windows(service, tm
     assert timeline["t_ms"] == [sample(idx)["ts_ms"] for idx in range(40, 8, -stride)][::-1]
     assert item["label"] == item["class_names"][timeline["predicted"][-1]]
     assert "expected" not in timeline                # telemetria não tem rótulo: nada a comparar
+
+
+def test_telemetry_endpoint_carries_the_live_classification_of_the_device(service, tmp_path):
+    """O painel de operação desenha as leituras e, na mesma resposta, a classe prevista em cada janela."""
+    service.iot_db = tmp_path / "telemetry.sqlite3"
+    store = IotStore(service.iot_db)
+    for idx in range(41):
+        store.persist(TOPIC, sample(idx))
+    assert service.telemetry()["prediction"] is None             # o worker ainda não classificou este dispositivo
+    PredictionWorker(service, None, tmp_path / "predictions.json", iot_db=service.iot_db).tick()
+    telemetry = service.telemetry()
+    prediction = telemetry["prediction"]
+    assert prediction["label"] in prediction["class_names"] and 0 <= prediction["confidence"] <= 1
+    assert prediction["model_sha256"] == service.model_sha256 and prediction["window_end_ts_ms"] == telemetry["samples"][-1]["ts_ms"]
+    # A linha do tempo usa o relógio do dispositivo, o mesmo das leituras: as duas se alinham no gráfico.
+    assert set(prediction["timeline"]["t_ms"]) <= {s["ts_ms"] for s in telemetry["samples"]}
+    # Outro boot do mesmo dispositivo passa a ser o atual: a previsão do boot anterior não é reaproveitada.
+    for idx in range(3):
+        store.persist(TOPIC, sample(idx, session_id="boot_novo"))
+    assert service.telemetry()["session_id"] == "boot_novo" and service.telemetry()["prediction"] is None
 
 
 def test_only_the_latest_boot_of_a_device_is_reported_as_live(service, tmp_path):

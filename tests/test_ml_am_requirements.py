@@ -90,6 +90,9 @@ def test_experiment_records_search_and_logs_separate_mlflow_experiment(developme
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["hyperparameter_search"]["status"] == "evaluated"
     assert manifest["tracking"]["hyperparameter_search"]["status"] == "logged"
+    # O dashboard mostra a busca a partir do resumo das avaliações da API.
+    from ml.inference_api import evaluation_summary
+    assert evaluation_summary(tmp_path / "runs")["synthetic"]["hyperparameter_search"] == manifest["hyperparameter_search"]
     client = mlflow.MlflowClient(tracking_uri=uri)
     search = client.get_experiment_by_name("MotionLab-synthetic-hiperparametros")
     runs = client.search_runs([search.experiment_id])
@@ -137,7 +140,7 @@ def test_root_compose_runs_whole_stack_with_one_command():
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "docker compose up --build" in text and "- ops/mlops/compose.yaml" in text
     stack = (ROOT / "ops/mlops/compose.yaml").read_text(encoding="utf-8")
-    for service in ("mqtt:", "ingest:", "mlflow:", "airflow:", "airflow-ui:", "api:", "dashboard:", "publisher:", "device:"):
+    for service in ("mqtt:", "postgres:", "ingest:", "mlflow:", "airflow:", "airflow-ui:", "api:", "dashboard:", "publisher:", "device:"):
         assert f"\n  {service}" in stack, service
     # Agendador e interface do Airflow sobem com o resto: nenhum serviço fica atrás de um perfil opcional.
     assert "profiles:" not in stack
@@ -145,6 +148,14 @@ def test_root_compose_runs_whole_stack_with_one_command():
     for variable, port in (("MOTIONLAB_MQTT_PORT", 1883), ("MOTIONLAB_MLFLOW_PORT", 5000), ("MOTIONLAB_AIRFLOW_PORT", 8080)):
         assert f'"127.0.0.1:${{{variable}:-{port}}}:{port}"' in stack
     assert '"127.0.0.1:8767:8767"' in stack and '"127.0.0.1:8768:8768"' in stack
+    # Banco de dados: serviço do Compose usado pela aplicação, pelo Airflow e pelo MLflow, sem porta no host.
+    assert "5432:5432" not in stack and "pg-data:/var/lib/postgresql/data" in stack
+    assert "postgres:5432/motionlab" in stack and "postgres:5432/airflow" in stack and "postgres:5432/mlflow" in stack
+    assert "sqlite" not in stack.lower()
+    # O Airflow não usa o `standalone`: se o agendador encerrar, o container sai e o Docker religa todos.
+    assert "command: standalone" not in stack and "wait -n;" in stack and 'airflow "$$component" &' in stack
+    init = (ROOT / "ops/mlops/postgres-init.sql").read_text(encoding="utf-8")
+    assert "CREATE DATABASE airflow;" in init and "CREATE DATABASE mlflow;" in init
 
 
 def test_airflow_dag_runs_extended_comparison_and_search():

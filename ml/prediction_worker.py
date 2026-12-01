@@ -14,7 +14,7 @@ from ml.experiment import dataset_digest, validate_corpus
 from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
 from ml.schemas import FEATURE_NAMES
 
-PROCESSING_VERSION = 3  # 3: além da última janela, todas as janelas da sessão e a comparação com os rótulos
+PROCESSING_VERSION = 4  # 4: a linha do tempo marca quais janelas entram no acerto (rótulo dominante)
 
 
 def session_timeline(bundle, rows, windows):
@@ -34,6 +34,8 @@ def session_timeline(bundle, rows, windows):
     pairs = [(e, p) for w, e, p in zip(windows, expected, predicted) if e >= 0 and (w.start_ts_ms, w.end_ts_ms) in evaluated]
     summary = {"class_names": names,
                "timeline": {"t_ms": [w.end_ts_ms for w in windows], "predicted": predicted, "expected": expected,
+                            # Janelas de transição entre gestos têm rótulo ambíguo: aparecem, mas não contam.
+                            "evaluated": [(w.start_ts_ms, w.end_ts_ms) in evaluated for w in windows],
                             "confidence": [round(float(row.max()), 4) for row in probabilities]},
                "predicted_counts": {names[c]: predicted.count(c) for c in sorted(set(predicted))},
                "evaluated_windows": len(pairs), "window_accuracy": None, "window_f1_macro": None}
@@ -48,7 +50,7 @@ def session_timeline(bundle, rows, windows):
 class PredictionWorker:
     def __init__(self, service, raw_root, output, interval=2, *, iot_db=None):
         self.service, self.raw_root, self.output = service, Path(raw_root) if raw_root else None, Path(output)
-        self.iot_db = Path(iot_db) if iot_db else None
+        self.iot_db = iot_db or None      # arquivo SQLite ou URL postgresql:// da telemetria
         self.interval, self.stop = interval, Event()
         self.thread = Thread(target=self._run, name="motionlab-inference", daemon=True)
 
@@ -98,12 +100,17 @@ class PredictionWorker:
                                       "generated_at_iso": dt.datetime.now(dt.timezone.utc).isoformat()})
                     except (OSError, ValueError, TypeError, KeyError) as exc:
                         errors.append({"cohort": cohort, "file": path.name, "error": type(exc).__name__})
-            if self.iot_db and self.iot_db.is_file():
-                from ml.iot_ingestion import IotStore, predict_iot_windows
+            if self.iot_db:
+                from ml.database import is_database_url
+                from ml.iot_ingestion import open_iot_reader, predict_iot_windows
                 try:
-                    items.extend(predict_iot_windows(IotStore(self.iot_db), self.service))
+                    store = open_iot_reader(self.iot_db)
+                    if store is not None:
+                        items.extend(predict_iot_windows(store, self.service))
                 except (sqlite3.Error, OSError, ValueError, TypeError, KeyError) as exc:
-                    errors.append({"cohort": "iot", "file": self.iot_db.name, "error": type(exc).__name__})
+                    # Banco de telemetria fora do ar não interrompe as previsões das sessões rotuladas.
+                    source = "postgresql" if is_database_url(self.iot_db) else Path(self.iot_db).name
+                    errors.append({"cohort": "iot", "file": source, "error": type(exc).__name__})
             result = {"schema_version": 1, "status": "ready" if items else "pending", "items": items,
                       "errors": errors, "physical_validation": "pending"}
             self.output.parent.mkdir(parents=True, exist_ok=True)

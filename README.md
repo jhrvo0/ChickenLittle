@@ -80,13 +80,13 @@ Abra [http://127.0.0.1:8767/](http://127.0.0.1:8767/) e escolha DEMO. Para usar 
 
 ## Execução completa com Docker
 
-Um único comando, na raiz do repositório, sobe broker MQTT, sistema embarcado simulado, ingestão, Airflow, MLflow, API de inferência e dashboard:
+Um único comando, na raiz do repositório, sobe broker MQTT, sistema embarcado simulado, ingestão, banco de dados (PostgreSQL), Airflow, MLflow, API de inferência e dashboard:
 
 ```powershell
 docker compose up --build
 ```
 
-Dashboard em [127.0.0.1:8767](http://127.0.0.1:8767/), API em [127.0.0.1:8768](http://127.0.0.1:8768/health), MLflow em [127.0.0.1:5000](http://127.0.0.1:5000/) e Airflow em [127.0.0.1:8080](http://127.0.0.1:8080/), sem login. O dispositivo simulado publica uma leitura a cada 70 ms por MQTT, sem parar. O DAG `motionlab_experiment` roda na subida e depois a cada 15 minutos: ingere o dataset bootstrap e as sessões recebidas por MQTT, prepara os dados e, quando há dados novos, treina, registra no MLflow e publica o modelo para a API. A correspondência entre a especificação de Aprendizado de Máquina e o repositório está em [docs/aprendizado_maquina.md](docs/aprendizado_maquina.md).
+Dashboard em [127.0.0.1:8767](http://127.0.0.1:8767/), API em [127.0.0.1:8768](http://127.0.0.1:8768/health), MLflow em [127.0.0.1:5000](http://127.0.0.1:5000/) e Airflow em [127.0.0.1:8080](http://127.0.0.1:8080/), sem login. O dispositivo simulado publica uma leitura a cada 70 ms por MQTT, sem parar, e o consumidor grava no PostgreSQL tudo o que chega. O DAG `motionlab_experiment` roda na subida e depois a cada 15 minutos: lê do banco as sessões recebidas por MQTT, junta com o dataset bootstrap, prepara os dados e, quando há dados novos, treina, registra no MLflow e publica o modelo para a API. A correspondência entre a especificação de Aprendizado de Máquina e o repositório está em [docs/aprendizado_maquina.md](docs/aprendizado_maquina.md).
 
 ## Treinamento e avaliação
 
@@ -145,7 +145,7 @@ Os pontos de entrada [applications/](applications/), [esp32-esp8266/](esp32-esp8
 | Antônio Jose Paes de Andrade Junior | [@AntonioPaess](https://github.com/AntonioPaess) | Hardware, sensores e montagem |
 | Marco Antônio Maciel | [@oMarcoMaciel](https://github.com/oMarcoMaciel) | Aprendizado de máquina e avaliação dos modelos |
 | Jorge Dias | [@Jorgedias96](https://github.com/Jorgedias96) | Interface e experiências interativas |
-| João Pedro | [@Joaopdornelas](https://github.com/Joaopdornelas) | Comunicação e integração Wi-Fi/MQTT |
+| João Pedro Rodrigues | [@Joaopdornelas](https://github.com/Joaopdornelas) | Comunicação e integração Wi-Fi/MQTT |
 
 As responsabilidades acima são a divisão de trabalho proposta para o grupo, e não uma declaração de contribuições já realizadas.
 

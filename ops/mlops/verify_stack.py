@@ -64,7 +64,8 @@ def wait_for(fn, timeout=180):
             result = fn()
             if result:
                 return result
-        except (OSError, ValueError, URLError) as exc:
+        except (OSError, ValueError, URLError, RuntimeError, subprocess.SubprocessError) as exc:
+            # RuntimeError: comando do Compose recusado enquanto um serviço ainda está subindo.
             last = str(exc)
         time.sleep(1)
     raise RuntimeError(f"Condição não atingida em {timeout}s: {last}")
@@ -99,6 +100,10 @@ def verify(args):
         if result.returncode:
             raise RuntimeError(result.stderr[-2000:])
         return result.stdout
+
+    def psql(database, sql):
+        """Consulta direta ao PostgreSQL da stack (o banco não publica porta no host)."""
+        return compose("exec", "-T", "postgres", "psql", "-U", "motionlab", "-d", database, "-tAc", sql).strip()
 
     receipts, ready = queue.Queue(), threading.Event()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="motionlab-verify-" + uuid4().hex[:8])
@@ -224,15 +229,42 @@ def verify(args):
                last_sample_idx=newer["samples"][-1]["sample_idx"], live_label=live[0]["label"])
         monitor = http("/v1/monitor")[1]
         states = {s["name"]: s["status"] for s in monitor["services"]}
-        assert all(states.get(name) == "up" for name in ("api", "mqtt", "mlflow", "airflow", "dashboard")), states
+        assert all(states.get(name) == "up" for name in ("api", "mqtt", "postgres", "mlflow", "airflow", "dashboard")), states
         assert monitor["ingestion"]["telemetry"]["samples_per_second"] > 5 and monitor["model"]["status"] == "ready"
         record("runtime_monitor_reports_services_and_flow", services=states,
                samples_per_second=monitor["ingestion"]["telemetry"]["samples_per_second"],
                unseen_window_accuracy=monitor["inference"]["unseen_window_accuracy"])
-        with urlopen(args.airflow + "/api/v2/monitor/health", timeout=8) as response:
-            health = {name: part["status"] for name, part in json.load(response).items()}
+        def airflow_health():
+            with urlopen(args.airflow + "/api/v2/monitor/health", timeout=8) as response:
+                return {name: part["status"] for name, part in json.load(response).items()}
+        # O dashboard mostra o mesmo monitor e as mesmas leituras, pelo proxy dele.
+        proxied = http("/api/ml/monitor", web=True)[1]
+        assert {s["name"]: s["status"] for s in proxied["services"]} == states and 'data-level="ops"' in page
+        shown = wait_for(lambda: (t if t["status"] == "ready" and t["prediction"] else None) if (t := http("/api/ml/telemetry", web=True)[1]) else None, 30)
+        assert shown["device_id"] == newer["device_id"] and shown["prediction"]["timeline"]["predicted"]
+        record("dashboard_shows_runtime_monitoring_and_device_stream", services=len(proxied["services"]), live_label=shown["prediction"]["label"])
+        health = airflow_health()
         assert health["scheduler"] == "healthy" and health["dag_processor"] == "healthy", health
         record("airflow_scheduler_and_ui_running", **health)
+        # Banco de dados: o que chegou por MQTT está no PostgreSQL, e é de lá que o Airflow lê as sessões.
+        session = new_rows[0].session_id
+        stored = psql("motionlab", f"select dataset_sha256 || ' ' || samples from labelled_sessions where session_id = '{session}'")
+        assert stored == f"{dataset_digest(new_rows)} {len(new_rows)}", stored
+        assert int(psql("motionlab", f"select count(*) from labelled_samples where session_id = '{session}'")) == len(new_rows)
+        last_id = int(psql("motionlab", "select max(id) from samples"))
+        wait_for(lambda: int(psql("motionlab", "select max(id) from samples")) > last_id, 20)
+        storage = monitor["ingestion"]["storage"]
+        assert storage["engine"] == "postgresql" and storage["status"] == "up" and storage["labelled_sessions"]["demo"]["sessions"] >= 5
+        trained = monitor["pipeline"]["last_trained"]["dataset_sha256"]
+        snapshot = json.loads((Path(args.data_root) / "pipeline/snapshots" / trained[:16] / "ingestion.json").read_text(encoding="utf-8"))
+        assert snapshot["dataset_sha256"] == trained and snapshot["session_source"] == "postgresql", snapshot["session_source"]
+        record("mqtt_data_stored_in_postgres_and_read_by_airflow", telemetry_rows=int(psql("motionlab", "select count(*) from samples")),
+               labelled_sessions=storage["labelled_sessions"]["demo"]["sessions"], training_snapshot_source=snapshot["session_source"])
+        dag_runs = int(psql("airflow", "select count(*) from dag_run where dag_id = 'motionlab_experiment'"))
+        experiments = int(psql("mlflow", "select count(*) from experiments"))
+        versions = int(psql("mlflow", "select count(*) from model_versions"))
+        assert dag_runs >= 1 and experiments >= 3 and versions >= 1, (dag_runs, experiments, versions)
+        record("airflow_and_mlflow_metadata_in_postgres", dag_runs=dag_runs, mlflow_experiments=experiments, model_versions=versions)
         if args.faults:
             try:
                 compose("restart", "ingest")
@@ -262,9 +294,40 @@ def verify(args):
                 compose("start", "mlflow")
                 wait_for(lambda: "(healthy)" in compose("ps", "mlflow"), 60)
                 record("mlflow_restart_does_not_interrupt_published_inference")
+                # Por último, o banco: é o serviço de que mais componentes dependem.
+                compose("stop", "postgres")
+                assert http("/v1/infer", infer_body)[0] == 200
+                wait_for(lambda: (m["ingestion"]["storage"]["status"] == "unavailable" and
+                                  {s["name"]: s["status"] for s in m["services"]}.get("postgres") == "down")
+                         if (m := http("/v1/monitor")[1]) else None, 45)
+                assert http("/v1/status")[1]["status"] == "ready" and http("/api/ml/status", web=True)[0] == 200
+                record("database_outage_does_not_stop_inference")
+                compose("start", "postgres")
+                wait_for(lambda: "(healthy)" in compose("ps", "postgres"), 60)
+                wait_for(lambda: http("/v1/monitor")[1]["ingestion"]["storage"]["status"] == "up", 60)
+                resumed = int(psql("motionlab", "select max(id) from samples"))
+                wait_for(lambda: int(psql("motionlab", "select max(id) from samples")) > resumed, 90)
+                # O broker guardou as leituras enquanto o banco esteve fora: a sequência do dispositivo não tem buracos.
+                gaps = psql("motionlab", "select count(*) - (max(sample_idx) - min(sample_idx) + 1) from samples "
+                                         f"where session_id = '{newer['session_id']}'")
+                assert gaps == "0", gaps
+                record("database_restart_recovers_ingestion_without_gaps", device_session=newer["session_id"])
+                # Airflow e MLflow guardam seus metadados no mesmo banco: os dois voltam sozinhos.
+                # Se o agendador encerrou ao perder o banco, o container do Airflow reinicia: pode levar uns minutos.
+                wait_for(lambda: all(airflow_health().get(part) == "healthy" for part in ("metadatabase", "scheduler", "dag_processor")), 420)
+                wait_for(lambda: {s["name"]: s["status"] for s in http("/v1/monitor")[1]["services"]}.get("airflow") == "up", 60)
+
+                def registry_answers():
+                    try:
+                        current = tracking.get_model_version_by_alias("motionlab-gesture-classifier", "producao")
+                        return str(current.version) == str(registered.version)
+                    except Exception:
+                        return False
+                wait_for(registry_answers, 120)
+                record("airflow_and_mlflow_recover_after_database_restart")
             finally:
                 # Um check que quebra no meio não pode deixar a stack com serviço parado.
-                for service in ("mqtt", "api", "mlflow"):
+                for service in ("mqtt", "api", "mlflow", "postgres"):
                     try:
                         compose("start", service)
                     except (RuntimeError, OSError, subprocess.SubprocessError):

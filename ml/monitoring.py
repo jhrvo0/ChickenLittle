@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from concurrent.futures import CancelledError, ThreadPoolExecutor, TimeoutError as DeadlineExceeded
 import datetime as dt
+import json
 import socket
 from threading import Event, Lock, Thread
 import time
@@ -29,6 +30,23 @@ def parse_target(text):
     return name, url
 
 
+def unhealthy_components(content_type, body):
+    """Relatório de saúde por componente (formato do Airflow): devolve os que não estão `healthy`.
+
+    O Airflow responde HTTP 200 mesmo com o agendador parado; o estado de cada componente vem no
+    corpo. Qualquer outra resposta (texto, JSON de outro formato) não é analisada.
+    """
+    if "json" not in (content_type or ""):
+        return ""
+    try:
+        report = json.loads(body)
+    except ValueError:
+        return ""
+    if not isinstance(report, dict) or not report or not all(isinstance(part, dict) and "status" in part for part in report.values()):
+        return ""
+    return ", ".join(f"{name}: {part['status']}" for name, part in report.items() if part["status"] != "healthy")
+
+
 def probe(url, timeout=2.0):
     """Uma sonda: resposta HTTP 2xx ou conexão TCP aceita. Devolve (ok, latência em ms, detalhe)."""
     parsed = urlsplit(url)
@@ -40,6 +58,9 @@ def probe(url, timeout=2.0):
         else:
             with urlopen(url, timeout=timeout) as response:
                 detail = f"HTTP {response.status}"
+                unhealthy = unhealthy_components(response.headers.get("Content-Type"), response.read(65536))
+            if unhealthy:
+                return False, None, unhealthy
     except HTTPError as exc:
         return False, None, f"HTTP {exc.code}"
     except (OSError, ValueError) as exc:

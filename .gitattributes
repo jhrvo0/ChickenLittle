@@ -1,3 +1,4 @@
 *.pdf binary
 # Scripts que rodam dentro de containers Linux precisam de LF, mesmo em clones feitos no Windows.
 *.sh text eol=lf
+*.sql text eol=lf

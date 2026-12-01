@@ -105,7 +105,7 @@ class MotionPetHandler(BaseHTTPRequestHandler):
             self._json(200, self.server.session.live(_int_param(query, "f"), _int_param(query, "e")))
         elif path == "/api/lab":
             self._json(200, self.server.session.lab_state())
-        elif path in ("/api/ml/status", "/api/ml/evaluations", "/api/ml/predictions"):
+        elif path in ("/api/ml/status", "/api/ml/evaluations", "/api/ml/predictions", "/api/ml/monitor", "/api/ml/telemetry"):
             code, data = self.server.ml_api.request(path.rsplit("/", 1)[1])
             self._json(code, data)
         elif path == "/health":

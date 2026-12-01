@@ -71,6 +71,7 @@ class IotStore:
 
     def __init__(self, path):
         self.path = Path(path)
+        self.name = self.path.name
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
@@ -163,6 +164,24 @@ class IotStore:
                         break  # Nunca interpolar perda de transporte ou misturar janelas através de lacuna.
                     tail.append(sample)
                 yield list(reversed(tail))
+
+
+def open_iot_store(target, *, persistent=False):
+    """Abre o armazenamento de telemetria: URL `postgresql://` (stack Docker) ou arquivo SQLite."""
+    from ml.database import PostgresIotStore, is_database_url
+    if is_database_url(target):
+        return PostgresIotStore(target, persistent=persistent)
+    return IotStore(target)
+
+
+def open_iot_reader(target):
+    """Para quem só lê. Sem destino configurado, ou com o arquivo SQLite ainda inexistente, devolve None."""
+    from ml.database import is_database_url
+    if target is None:
+        return None
+    if is_database_url(target):
+        return open_iot_store(target)
+    return IotStore(target) if Path(target).is_file() else None
 
 
 def predict_iot_windows(store, service):

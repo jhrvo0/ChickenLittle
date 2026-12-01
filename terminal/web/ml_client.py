@@ -10,7 +10,8 @@ from urllib.parse import urlsplit
 
 
 class MlApiClient:
-    ROUTES = {"status": "/v1/status", "evaluations": "/v1/evaluations", "predictions": "/v1/predictions", "infer": "/v1/infer"}
+    ROUTES = {"status": "/v1/status", "evaluations": "/v1/evaluations", "predictions": "/v1/predictions", "infer": "/v1/infer",
+              "monitor": "/v1/monitor", "telemetry": "/v1/telemetry"}
     UNAVAILABLE = {"schema_version": 1, "status": "unavailable", "error": "ml_service_unavailable", "metrics": None}
     RETRY_AFTER_S = 3.0  # com o serviço fora do ar, uma nova tentativa a cada 3 s
 

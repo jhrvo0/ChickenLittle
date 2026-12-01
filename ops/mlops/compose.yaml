@@ -4,6 +4,14 @@ name: motionlab-mlops
 # MOTIONLAB_MQTT_PORT (1883), MOTIONLAB_MLFLOW_PORT (5000) e MOTIONLAB_AIRFLOW_PORT (8080).
 # Dashboard (8767) e API (8768) são fixas: o navegador e a API conferem esses endereços.
 
+# Banco de dados: PostgreSQL, acessível só pela rede interna do Compose (nenhuma porta no host).
+# Um banco por uso: `motionlab` (leituras dos dispositivos e sessões rotuladas recebidas por MQTT),
+# `airflow` (metadados do Airflow) e `mlflow` (experimentos e Model Registry). A senha padrão serve
+# para a demonstração local; para trocar, defina MOTIONLAB_DB_PASSWORD (letras e números) antes do
+# primeiro `up`. Consulta direta: docker compose exec postgres psql -U motionlab -d motionlab
+x-database-url: &database-url "postgresql://motionlab:${MOTIONLAB_DB_PASSWORD:-motionlab}@postgres:5432/motionlab"
+x-runtime-env: &runtime-env {OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1", MKL_NUM_THREADS: "1"}
+
 # Uma imagem, um construtor: só `api` tem `build`. Os demais serviços reutilizam a imagem local
 # (`pull_policy: never`); construir a mesma tag em paralelo falha no Docker Desktop
 # (containerd: "image already exists") e tentar baixá-la falha com "pull access denied".
@@ -12,7 +20,7 @@ x-runtime: &runtime
   pull_policy: never
   init: true
   cpus: 1.0
-  environment: {OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1", MKL_NUM_THREADS: "1"}
+  environment: *runtime-env
 
 services:
   mqtt:
@@ -27,6 +35,26 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+  postgres:
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: motionlab
+      POSTGRES_PASSWORD: "${MOTIONLAB_DB_PASSWORD:-motionlab}"
+      POSTGRES_DB: motionlab
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      # Cria os bancos `airflow` e `mlflow` na primeira subida. Arquivo .sql, e não .sh: num clone
+      # feito no Windows um script de shell chegaria com CRLF e o container o recusaria.
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-bancos.sql:ro
+    restart: on-failure
+    healthcheck:
+      # Por TCP: durante a criação inicial o servidor só atende no socket local, e os outros
+      # serviços não podem começar antes de os bancos existirem.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U motionlab -d motionlab"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
   mlflow:
     <<: *runtime
     mem_limit: 1024m
@@ -35,10 +63,14 @@ services:
       OPENBLAS_NUM_THREADS: "1"
       MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
       MLFLOW_SERVER_JOB_ENABLE_PERIODIC_TASKS: "false"
-    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--backend-store-uri", "sqlite:////workspace/data/mlflow/tracking.db", "--artifacts-destination", "/workspace/data/mlflow/artifacts", "--allowed-hosts", "mlflow:5000,localhost:${MOTIONLAB_MLFLOW_PORT:-5000},127.0.0.1:${MOTIONLAB_MLFLOW_PORT:-5000}"]
+      # Experimentos e Model Registry no PostgreSQL; a URL vem do ambiente para a senha não
+      # aparecer na linha de comando. Os artefatos (modelos, figuras) continuam em disco.
+      MLFLOW_BACKEND_STORE_URI: "postgresql+psycopg2://motionlab:${MOTIONLAB_DB_PASSWORD:-motionlab}@postgres:5432/mlflow"
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--artifacts-destination", "/workspace/data/mlflow/artifacts", "--allowed-hosts", "mlflow:5000,localhost:${MOTIONLAB_MLFLOW_PORT:-5000},127.0.0.1:${MOTIONLAB_MLFLOW_PORT:-5000}"]
     ports: ["127.0.0.1:${MOTIONLAB_MLFLOW_PORT:-5000}:5000"]
     volumes: ["${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data"]
     entrypoint: ["sh", "-c", "mkdir -p /workspace/data/mlflow && exec \"$$@\"", "--"]
+    depends_on: {postgres: {condition: service_healthy}}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
       interval: 5s
@@ -47,17 +79,21 @@ services:
   ingest:
     <<: *runtime
     mem_limit: 256m
-    # Sessões rotuladas viram JSONL em data/raw. As leituras por amostra dos dispositivos vão para
-    # o banco de telemetria, limitado às 200 mil mais recentes (cerca de 4 horas a 70 ms).
+    # Consumidor MQTT. Leituras dos dispositivos vão para a tabela `samples` do PostgreSQL, limitada
+    # às 200 mil mais recentes (cerca de 4 horas a 70 ms). Cada sessão rotulada é gravada em JSONL
+    # (data/raw, a cópia de origem) e nas tabelas `labelled_sessions` e `labelled_samples`.
     command: ["python", "-m", "ml.mqtt_ingestion", "consume", "--host", "mqtt", "--ready-file", "data/pipeline/ingest.ready",
-              "--allow-devices", "--iot-db", "data/iot/telemetry.sqlite3", "--iot-max-samples", "200000",
-              "--device-receipts", "summary"]
+              "--allow-devices", "--iot-max-samples", "200000", "--device-receipts", "summary"]
+    environment:
+      <<: *runtime-env
+      MOTIONLAB_DATABASE_URL: *database-url
+    # Se o banco cair, o consumidor encerra sem confirmar a mensagem e volta sozinho; o broker
+    # reenvia o que ficou pendente.
     restart: on-failure
-    depends_on: {mqtt: {condition: service_healthy}}
-    volumes: &data-volumes
-      - ${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data
-      # Banco de telemetria em volume do Docker: dois containers o acessam ao mesmo tempo.
-      - iot-data:/workspace/data/iot
+    depends_on:
+      mqtt: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    volumes: ["${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data"]
     healthcheck:
       test: ["CMD", "python", "-c", "from pathlib import Path; assert Path('data/pipeline/ingest.ready').is_file()"]
       interval: 5s
@@ -68,14 +104,19 @@ services:
     build: {context: ../.., dockerfile: ops/mlops/Dockerfile}
     pull_policy: missing
     mem_limit: 384m
+    # A telemetria é lida do PostgreSQL (MOTIONLAB_DATABASE_URL). Com o banco fora do ar a API
+    # continua respondendo e o monitor mostra o serviço parado.
     command: ["python", "-m", "ml.inference_api", "--host", "0.0.0.0", "--deployment", "data/pipeline/deployment.json",
-              "--watch-raw-root", "data/raw", "--watch-iot-db", "data/iot/telemetry.sqlite3",
-              "--predictions", "data/pipeline/predictions.json",
-              "--monitor-service", "mqtt=tcp://mqtt:1883", "--monitor-service", "mlflow=http://mlflow:5000/health",
+              "--watch-raw-root", "data/raw", "--predictions", "data/pipeline/predictions.json",
+              "--monitor-service", "mqtt=tcp://mqtt:1883", "--monitor-service", "postgres=tcp://postgres:5432",
+              "--monitor-service", "mlflow=http://mlflow:5000/health",
               "--monitor-service", "airflow=http://airflow-ui:8080/api/v2/monitor/health",
               "--monitor-service", "dashboard=tcp://dashboard:8767"]
+    environment:
+      <<: *runtime-env
+      MOTIONLAB_DATABASE_URL: *database-url
     ports: ["127.0.0.1:8768:8768"]
-    volumes: *data-volumes
+    volumes: ["${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8768/health', timeout=2)"]
       interval: 5s
@@ -146,6 +187,10 @@ services:
     environment: &airflow-env
       AIRFLOW_HOME: /opt/airflow/runtime
       CONNECTION_CHECK_MAX_COUNT: "0"
+      # Metadados do Airflow (execuções, tarefas, agenda) no PostgreSQL.
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: "postgresql+psycopg2://motionlab:${MOTIONLAB_DB_PASSWORD:-motionlab}@postgres:5432/airflow"
+      # Banco da aplicação: a tarefa `ingest` lê daqui as sessões rotuladas recebidas por MQTT.
+      MOTIONLAB_DATABASE_URL: *database-url
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__PARALLELISM: "1"
       AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"
@@ -175,27 +220,43 @@ services:
     depends_on:
       airflow-init: {condition: service_completed_successfully}
       publisher: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
       mlflow: {condition: service_healthy}
   airflow-ui:
-    # Agendador, processador de DAGs e interface web (http://127.0.0.1:8080), sempre ativos.
+    # Agendador, processador de DAGs, interface web (http://127.0.0.1:8080) e triggerer, sempre ativos.
+    # São os mesmos quatro processos do `airflow standalone`, com uma regra a mais: se um deles
+    # encerrar (o agendador encerra quando perde o banco de dados), o container sai e o Docker
+    # religa todos. O `standalone` deixaria o agendador parado, com a interface ainda no ar.
     image: motionlab-airflow:phase-c
     pull_policy: never
     init: true
     mem_limit: 1800m
     cpus: 1.0
-    command: standalone
+    command:
+      - bash
+      - -c
+      - >-
+        set -eu;
+        airflow db migrate;
+        for component in scheduler dag-processor api-server triggerer; do airflow "$$component" & done;
+        wait -n;
+        echo "Um componente do Airflow encerrou: o container sai para o Docker religar todos." >&2;
+        exit 1
     ports: ["127.0.0.1:${MOTIONLAB_AIRFLOW_PORT:-8080}:8080"]
     environment: *airflow-env
     volumes: *airflow-volumes
     restart: on-failure
-    depends_on: {airflow: {condition: service_completed_successfully}}
+    depends_on:
+      airflow: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v2/monitor/health', timeout=4)"]
+      # Saudável só com banco, agendador e processador de DAGs respondendo: a interface sozinha não basta.
+      test: ["CMD", "python", "-c", "import json, urllib.request as u; h = json.load(u.urlopen('http://127.0.0.1:8080/api/v2/monitor/health', timeout=4)); assert all(h[k]['status'] == 'healthy' for k in ('metadatabase', 'scheduler', 'dag_processor')), h"]
       interval: 10s
       timeout: 6s
       retries: 30
-      start_period: 40s
+      start_period: 60s
 volumes:
   mqtt-data:
+  pg-data:
   airflow-home:
-  iot-data:

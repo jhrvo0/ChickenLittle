@@ -7,6 +7,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
+import os
 import pickle
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ import time
 
 import numpy as np
 
+from ml.database import StoreError
 from ml.experiment import COHORT_ORIGIN
 from ml.preprocessing.windowing import preprocess_records
 from ml.schemas import FEATURE_NAMES, ML_SCHEMA_VERSION, RawSampleRecord
@@ -53,6 +55,7 @@ def evaluation_summary(root):
                     "software_only": cohort != "real", "generated_at_iso": manifest["generated_at_iso"],
                     "split": manifest["split"], "validation": manifest["validation"],
                     "eda": manifest.get("eda"), "tuning": manifest.get("tuning"),
+                    "hyperparameter_search": manifest.get("hyperparameter_search"),
                     "tracking": manifest.get("tracking"),
                     "orchestration": manifest.get("orchestration"),
                     "message": "Desempenho físico não validado." if cohort != "real" else "Avaliação offline sobre corpus declarado real; benchmark na placa pendente."}
@@ -81,7 +84,8 @@ class InferenceService:
         self.ui_origins = tuple(ui_origins) if ui_origins is not None else ("http://127.0.0.1:8767", "http://localhost:8767")
         # Fontes do monitoramento em tempo de execução; definidas por main() quando a API observa dados.
         self.raw_root = None      # sessões rotuladas persistidas pelo consumidor MQTT
-        self.iot_db = None        # telemetria por amostra dos dispositivos
+        self.iot_db = None        # telemetria por amostra: arquivo SQLite ou URL postgresql://
+        self.database_url = None  # banco da aplicação na stack Docker (PostgreSQL)
         self.monitor = None       # sondas dos outros serviços da stack
         self._started = time.monotonic()
 
@@ -143,18 +147,25 @@ class InferenceService:
         """Leituras mais recentes do dispositivo que publicou por último, como chegaram pelo MQTT."""
         empty = {"schema_version": 1, "status": "pending", "device_id": None, "session_id": None,
                  "samples": [], "physical_validation": "pending"}
-        if self.iot_db is None or not Path(self.iot_db).is_file():
-            return empty
-        from ml.iot_ingestion import ORIGINS, IotStore
+        from ml.iot_ingestion import ORIGINS, open_iot_reader
         try:
-            rows = next(iter(IotStore(self.iot_db).latest_windows(limit=limit, max_sessions=1)), [])
+            store = open_iot_reader(self.iot_db)
+            rows = next(iter(store.latest_windows(limit=limit, max_sessions=1)), []) if store else []
+        except StoreError:
+            return {**empty, "status": "unavailable"}     # banco fora do ar: a inferência continua
         except (sqlite3.Error, OSError, ValueError):
             return {**empty, "status": "invalid"}
         if not rows:
             return empty
+        # Classificação das janelas recentes deste dispositivo, feita pelo worker com o modelo publicado.
+        live = next((p for p in self.predictions().get("items", []) if p.get("scope") == "live_iot_unlabelled"
+                     and p.get("device_id") == rows[-1]["device_id"] and p.get("session_id") == rows[-1]["session_id"]), None)
+        prediction = live and {key: live.get(key) for key in (
+            "label", "confidence", "class_names", "timeline", "window_end_ts_ms", "generated_at_iso",
+            "model_name", "model_sha256", "training_cohort")}
         return {"schema_version": 1, "status": "ready", "device_id": rows[-1]["device_id"],
                 "session_id": rows[-1]["session_id"], "input_origin": ORIGINS[rows[-1]["data_origin"]],
-                "data_origin": rows[-1]["data_origin"], "physical_validation": "pending",
+                "data_origin": rows[-1]["data_origin"], "physical_validation": "pending", "prediction": prediction,
                 "samples": [{"sample_idx": r["sample_idx"], "ts_ms": r["ts_ms"],
                              "distance_cm": r["distance_cm"] if r["valid_ultrasonic"] else None,
                              "valid_ultrasonic": r["valid_ultrasonic"], "ir_detected": r["ir_detected"]} for r in rows]}
@@ -177,13 +188,24 @@ class InferenceService:
                 sessions[cohort] = len(files)
                 stamps = [stamp for stamp in map(modified, files) if stamp]
                 last_session = max([last_session, *stamps], key=lambda s: s or "") if stamps else last_session
+        from ml.database import LabelledSessionStore, is_database_url
+        from ml.iot_ingestion import open_iot_reader
         telemetry = None
-        if self.iot_db is not None and Path(self.iot_db).is_file():
-            from ml.iot_ingestion import IotStore
+        try:
+            store = open_iot_reader(self.iot_db)
+            telemetry = store.stats() if store else None
+        except StoreError:
+            telemetry = {"status": "unavailable"}
+        except (sqlite3.Error, OSError, ValueError):
+            telemetry = {"status": "invalid"}
+        # Onde os dados recebidos por MQTT ficam guardados, e o que o banco tem de sessões rotuladas.
+        storage = {"engine": "postgresql" if is_database_url(self.iot_db) else "sqlite" if self.iot_db else None,
+                   "status": None, "labelled_sessions": None}
+        if self.database_url:
             try:
-                telemetry = IotStore(self.iot_db).stats()
-            except (sqlite3.Error, OSError, ValueError):
-                telemetry = {"status": "invalid"}
+                storage.update(status="up", labelled_sessions=LabelledSessionStore(self.database_url).summary())
+            except StoreError:
+                storage["status"] = "unavailable"
         predictions = self.predictions()
         items = predictions.get("items", [])
         labelled = [p for p in items if p.get("window_accuracy") is not None]
@@ -202,14 +224,16 @@ class InferenceService:
                 pipeline["last_trained"] = json.loads(self.deployment.with_name("last_trained.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
-        services = [{"name": "api", "target": "este serviço", "status": "up", "latency_ms": 0.0,
-                     "detail": "respondendo", "checked_at_iso": now.isoformat(), "since_iso": None}]
+        uptime = time.monotonic() - self._started
+        services = [{"name": "api", "target": "este serviço", "status": "up", "latency_ms": 0.0, "detail": "respondendo",
+                     "checked_at_iso": now.isoformat(), "since_iso": (now - dt.timedelta(seconds=uptime)).isoformat()}]
         services += self.monitor.snapshot() if self.monitor else []
         return {"schema_version": 1, "generated_at_iso": now.isoformat(),
-                "uptime_s": round(time.monotonic() - self._started, 1), "services": services,
+                "uptime_s": round(uptime, 1), "services": services,
                 "model": {key: status[key] for key in ("status", "model_name", "model_sha256", "experiment_id",
                                                        "deployment_status", "training_cohort")},
-                "ingestion": {"labelled_sessions": sessions, "last_session_at_iso": last_session, "telemetry": telemetry},
+                "ingestion": {"labelled_sessions": sessions, "last_session_at_iso": last_session, "telemetry": telemetry,
+                              "storage": storage},
                 "inference": {"sessions_predicted": len([p for p in items if p.get("scope") == "last_window_of_session"]),
                               "live_devices": len([p for p in items if p.get("scope") == "live_iot_unlabelled"]),
                               "last_prediction_at_iso": max((p.get("generated_at_iso") or "" for p in items), default="") or None,
@@ -357,11 +381,14 @@ def main(argv=None):
                         help="Serviço da stack a sondar: nome=http://host:porta/caminho ou nome=tcp://host:porta. Repetível.")
     args = parser.parse_args(argv)
     origins = ["http://127.0.0.1:8767", "http://localhost:8767", *(args.ui_origin or [])]
-    if (args.watch_raw_root or args.watch_iot_db) and not args.predictions:
+    if (args.watch_raw_root or args.watch_iot_db or os.environ.get("MOTIONLAB_DATABASE_URL")) and not args.predictions:
         parser.error("--watch-raw-root/--watch-iot-db exige --predictions")
     service = InferenceService(args.model, args.experiments_root, origins, deployment=args.deployment, predictions=args.predictions)
+    # A URL do banco traz a senha: vem só do ambiente do processo. Com ela, a telemetria é lida do PostgreSQL.
+    service.database_url = os.environ.get("MOTIONLAB_DATABASE_URL") or None
+    iot_source = service.database_url or args.watch_iot_db
     service.raw_root = Path(args.watch_raw_root) if args.watch_raw_root else None
-    service.iot_db = Path(args.watch_iot_db) if args.watch_iot_db else None
+    service.iot_db = iot_source
     if args.monitor_service:
         from ml.monitoring import StackMonitor
         try:
@@ -370,9 +397,9 @@ def main(argv=None):
             parser.error(str(exc))
     server = create_server(service, args.host, args.port)
     worker = None
-    if args.watch_raw_root or args.watch_iot_db:
+    if args.watch_raw_root or iot_source:
         from ml.prediction_worker import PredictionWorker
-        worker = PredictionWorker(service, args.watch_raw_root, args.predictions, iot_db=args.watch_iot_db)
+        worker = PredictionWorker(service, args.watch_raw_root, args.predictions, iot_db=iot_source)
         worker.start()
     print(f"MotionLab ML API: http://{args.host}:{server.server_port}", flush=True)
     try:

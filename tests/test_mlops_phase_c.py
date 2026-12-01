@@ -111,6 +111,17 @@ def test_dashboard_proxy_uses_api_and_preserves_unavailable_state(experiment, tm
             {"ts_ms": i * 75, "distance_cm": 15, "valid_ultrasonic": True, "ir_detected": False} for i in range(10)]}
         with get("/api/ml/infer", payload) as response:
             assert json.load(response) == service.infer(payload)
+        # Monitoramento e telemetria da stack chegam ao painel pelo mesmo proxy fechado.
+        with get("/api/ml/monitor") as response:
+            monitor = json.load(response)
+            assert monitor["services"][0]["name"] == "api" and monitor["services"][0]["since_iso"]
+            assert monitor["model"]["model_sha256"] == service.model_sha256
+        with get("/api/ml/telemetry") as response:
+            assert json.load(response) == {"schema_version": 1, "status": "pending", "device_id": None, "session_id": None,
+                                           "samples": [], "physical_validation": "pending"}
+        with pytest.raises(HTTPError) as error:
+            get("/api/ml/outra-rota")
+        assert error.value.code == 404
         with pytest.raises(HTTPError) as error:
             urlopen(web.origin + "/api/ml/status", timeout=4)
         assert error.value.code == 403
@@ -233,6 +244,10 @@ def test_every_window_is_classified_and_training_sessions_are_flagged(experiment
     # A acurácia conta só as janelas com rótulo dominante, as mesmas que o treino e a avaliação usam.
     kept = preprocess_records(new_rows, service.bundle.preprocessing_config)
     assert new["evaluated_windows"] == len(kept) < new["windows"]
+    # A linha do tempo diz quais janelas entram na conta: as de transição aparecem, mas ficam de fora.
+    assert len(timeline["evaluated"]) == new["windows"] and sum(timeline["evaluated"]) == new["evaluated_windows"]
+    hits = sum(p == e for p, e, counted in zip(timeline["predicted"], timeline["expected"], timeline["evaluated"]) if counted)
+    assert round(hits / new["evaluated_windows"], 4) == new["window_accuracy"]
     assert 0 <= new["window_accuracy"] <= 1 and 0 <= new["window_f1_macro"] <= 1
     # O monitor separa a medida nas sessões novas da medida que inclui sessões já vistas.
     inference = service.monitor_summary()["inference"]

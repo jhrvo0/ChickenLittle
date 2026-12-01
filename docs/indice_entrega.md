@@ -9,7 +9,7 @@ Repositório: <https://github.com/jhrvo0/ChickenLittle> · Página do projeto: <
 | Antônio Jose Paes de Andrade Junior | @AntonioPaess | Hardware, sensores e montagem |
 | Marco Antônio Maciel | @oMarcoMaciel | Aprendizado de máquina e avaliação dos modelos |
 | Jorge Dias | @Jorgedias96 | Interface e experiências interativas |
-| João Pedro | @Joaopdornelas | Comunicação e integração Wi-Fi/MQTT |
+| João Pedro Rodrigues | @Joaopdornelas | Comunicação e integração Wi-Fi/MQTT |
 
 ---
 
@@ -135,7 +135,7 @@ A MLP é melhor que todos os outros modelos com significância estatística (Fri
 | MLflow: parâmetros, métricas, artefatos, modelo | [`ml/tracking.py`](../ml/tracking.py) | [Captura](evidencias/am-2026-11-15/mlflow.jpg) |
 | MLflow: múltiplos experimentos | Comparação de modelos + experimento de hiperparâmetros (um run por combinação) | idem |
 | Aquisição e MQTT | ESP32 física com TLS e simulador no Compose | [Ensaio de rede](motionlab_bancada_iot_2026-11-12.md) |
-| Persistência | JSONL rotulado e SQLite por amostra, com deduplicação | [`ml/mqtt_ingestion.py`](../ml/mqtt_ingestion.py), [`ml/iot_ingestion.py`](../ml/iot_ingestion.py) |
+| Persistência | PostgreSQL no Compose: leituras do dispositivo e sessões rotuladas recebidas por MQTT, com deduplicação; o Airflow lê as sessões do banco. Fora do Docker, SQLite e JSONL | [`ml/database.py`](../ml/database.py), [`ml/mqtt_ingestion.py`](../ml/mqtt_ingestion.py), [`ml/iot_ingestion.py`](../ml/iot_ingestion.py) |
 | Pipeline Airflow | DAG agendado a cada 15 minutos, com 6 tarefas: configuração → ingestão → preparação → há dados novos? → treino → publicação | [DAG](../ops/mlops/dags/motionlab_experiment.py), [captura de 15/11, anterior à tarefa de ingestão](evidencias/am-2026-11-15/airflow.jpg) |
 | Integração e API | A API observa dados novos e gera previsões automaticamente | [`ml/inference_api.py`](../ml/inference_api.py), [captura](evidencias/am-2026-11-15/api-status.jpg) |
 | Dashboard | Motion Intelligence: sinais ao vivo, métricas, previsões e estado dos serviços | [captura](evidencias/am-2026-11-15/dashboard.jpg) |
