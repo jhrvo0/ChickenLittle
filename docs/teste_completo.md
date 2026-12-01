@@ -4,7 +4,8 @@ Roteiro para rodar e conferir tudo do zero numa máquina nova: testes automátic
 ML, modelo, figuras, stack Docker (MQTT, MLflow, Airflow, API, dashboard) e verificação automática.
 Cada passo traz o resultado esperado. Se algo divergir, anote o passo e copie a saída do terminal.
 
-Tempo total: cerca de 40 minutos, a maior parte esperando o primeiro build do Docker.
+Tempo total: cerca de 50 minutos, a maior parte esperando o primeiro build do Docker e o experimento
+de ML (passo 3).
 
 ---
 
@@ -60,26 +61,29 @@ python -m pytest -q -p no:warnings
 
 Testes da interface (se tiver Node):
 ```bash
-node --test tests/test_lab_ui.cjs tests/test_web_ui.cjs tests/test_guide_ui.cjs
+node --test tests/test_lab_ui.cjs tests/test_web_ui.cjs tests/test_guide_ui.cjs tests/test_piano_ui.cjs
 ```
 **Esperado:** `fail 0`.
 
 ---
 
-## 3. Experimento de ML (1 a 2 minutos)
+## 3. Experimento de ML (cerca de 10 minutos)
 
-Gerar o corpus sintético (12 participantes) e rodar o experimento completo: busca de
-hiperparâmetros, validação por participante (StratifiedGroupKFold e Leave-One-Group-Out), avaliação
-no teste reservado, MLflow local e verificação Python × C++.
+Rodar o experimento de referência sobre o dataset versionado em `data/bootstrap/` (12 participantes
+simulados): busca de hiperparâmetros na grade completa (151 combinações), validação por participante
+(StratifiedGroupKFold e Leave-One-Group-Out), avaliação no teste reservado com intervalo de
+confiança, MLflow local e verificação Python × C++. É o comando de
+[`reports/experimento/README.md`](../reports/experimento/README.md).
 
 ```bash
-python -m ml.collection --generate-synthetic-corpus --output-dir data/raw/synthetic
-```
-```bash
-python -m ml.experiment --raw-dir data/raw/synthetic --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --tune --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db
+python -m ml.experiment --raw-dir data/bootstrap --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db
 ```
 
-**Esperado:** no fim, `Experimento salvo em data/experiments/synthetic/<pasta>; cohort=synthetic`.
+Leva cerca de 10 minutos numa CPU. Para uma execução menor,
+acrescente `--search-profile compact`: a grade cai para 49 combinações, mas os números deixam de
+coincidir com a tabela do passo 3.1.
+
+**Esperado:** no fim, `Experimento salvo em data/experiments/synthetic/<pasta>; cohort=synthetic; validação física pendente.`
 Os vários `WARNING` do MLflow no meio da saída são normais.
 
 ### 3.1 Conferir os números
@@ -97,22 +101,25 @@ $ID = (Get-ChildItem data/experiments/synthetic -Directory | Sort-Object LastWri
 
 Mostrar o resultado (igual nos dois sistemas):
 ```bash
-python -c "import json,sys;r='data/experiments/synthetic/'+sys.argv[1];e=json.load(open(r+'/evaluation.json'));m=json.load(open(r+'/manifest.json'));print('selecionado:',m['selected_model'],'| paridade C++:',(m.get('export') or {}).get('cpp_parity',{}).get('passed'));[print(f'{n:25s} F1 {v['test_f1_macro']:.3f}') for n,v in e['models'].items()]" $ID
+python -c "import json,sys;r='data/experiments/synthetic/'+sys.argv[1];e=json.load(open(r+'/evaluation.json',encoding='utf-8'));m=json.load(open(r+'/manifest.json',encoding='utf-8'));print('selecionado:',m['selected_model'],'| paridade C++:',(m.get('export') or {}).get('cpp_parity',{}).get('passed'));[print(f'{n:30s} F1 {v['test_f1_macro']:.3f}  IC 95% {v.get('test_f1_macro_ci95')}') for n,v in e['models'].items()]" $ID
 ```
 
-**Esperado** (o experimento é determinístico; os números devem bater):
+**Esperado** (o experimento é determinístico; os números devem bater, salvo pequenas diferenças na
+terceira casa entre sistemas operacionais; a saída usa ponto decimal):
 
-| Modelo | F1-macro no teste |
-|---|---|
-| mlp_compact | **0,970** (selecionado) |
-| random_forest | 0,953 |
-| decision_tree | 0,909 |
-| knn | 0,882 |
-| adaboost | 0,766 |
-| rule_baseline | 0,546 |
-| decision_stump_baseline | 0,343 |
+| Modelo | F1-macro no teste | IC 95% |
+|---|---|---|
+| mlp_compact | **0,982** (selecionado) | 0,955 a 1,000 |
+| adaboost | 0,970 | 0,934 a 0,992 |
+| random_forest | 0,969 | 0,938 a 0,991 |
+| logistic_regression_baseline | 0,953 (baseline) | 0,903 a 0,988 |
+| decision_tree | 0,916 | 0,852 a 0,960 |
+| knn | 0,903 | 0,839 a 0,946 |
+| rule_baseline | 0,546 (referência) | 0,479 a 0,588 |
 
-E `paridade C++: True` (ou `None`, se o comando rodou sem `--verify-cpp`).
+E `paridade C++: True` (ou `None`, se o comando rodou sem `--verify-cpp`). Os números são do
+simulador, não de pessoas reais. A diferença pareada MLP − baseline no teste é de +0,029, com IC 95%
+de −0,005 a 0,073: inclui zero, então o teste não separa os dois modelos.
 
 ### 3.2 Modelo para o dashboard e figuras do relatório
 
@@ -154,8 +161,8 @@ Um único comando constrói as duas imagens do projeto e sobe tudo:
 docker compose up --build -d
 ```
 
-A primeira execução do DAG leva de 3 a 5 minutos (ingestão, preparação, busca de hiperparâmetros,
-treino e registro no MLflow). Depois disso, conferir:
+A primeira execução do DAG leva de 3 a 5 minutos (ingestão, preparação, busca de hiperparâmetros
+na grade compacta, treino e registro no MLflow). Depois disso, conferir:
 ```bash
 docker compose ps -a
 ```
@@ -202,8 +209,8 @@ Use sempre `127.0.0.1`, **nunca `localhost`** (o dashboard recusa `localhost` po
 | http://127.0.0.1:8767/ | O dashboard abre (modo DEMO). Em **Motion Intelligence**, os sinais se mexem |
 | http://127.0.0.1:8767/#intelligence/ops | **Motion Intelligence → Operação**: os 6 serviços no ar, o gráfico das leituras do dispositivo da stack andando com a classe prevista em cada janela, leituras por segundo, acerto em sessões novas e o caminho dos dados até o modelo em produção |
 | http://127.0.0.1:8767/#intelligence/inference | **Inferências**: acerto por janela em sessões novas e em sessões do treino, e a linha do tempo da sessão escolhida no histórico |
-| http://127.0.0.1:8767/#intelligence/models | **Modelos e experimentos**: comparação dos modelos e as 73 combinações do Grid Search |
-| http://127.0.0.1:5000/ | MLflow: experimentos `MotionLab-demo` e `MotionLab-demo-hiperparametros`, com runs |
+| http://127.0.0.1:8767/#intelligence/models | **Modelos e experimentos**: comparação dos modelos e as 49 combinações do Grid Search na grade compacta (a do retreino do Airflow) |
+| http://127.0.0.1:5000/ | MLflow: experimentos `MotionLab-demo-baseline`, `MotionLab-demo` e `MotionLab-demo-hiperparametros`, com runs, e o modelo `motionlab-gesture-classifier` no Model Registry, com o alias `producao` |
 | http://127.0.0.1:8080/ | Airflow, sem login: o DAG `motionlab_experiment` está ativo, com agenda de 15 minutos. Na execução que treinou, as 6 tarefas (`configuration`, `ingest`, `prepare`, `new_data`, `train`, `publish`) ficam em verde; nas execuções sem dados novos, `train` e `publish` aparecem como puladas |
 | http://127.0.0.1:8768/v1/status | API: JSON com o modelo publicado e o hash |
 | http://127.0.0.1:8768/v1/monitor | Monitoramento: estado de cada serviço, leituras por segundo do dispositivo, inferências e último treino |

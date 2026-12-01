@@ -54,7 +54,7 @@ ESP32 / FreeRTOS ── USB · JSON Lines v1 ──► aplicação local ──�
 simulação ──► MQTT ──► persistência ──► Airflow ──► experimento / MLflow ──► API
 ```
 
-O caminho serial é a interface local da bancada. O transporte IoT opcional foi exercitado com a ESP32 por Wi-Fi e MQTT/TLS até a persistência das amostras, com limites registrados no [ensaio de bancada](docs/motionlab_bancada_iot_2026-11-12.md). O fluxo inferior foi demonstrado com dados simulados, incluindo uma execução em lote do DAG real do Airflow. A execução contínua do scheduler e o desempenho físico dos gestos não são comprovados por essa demonstração. Consulte a [arquitetura](docs/motionlab_arquitetura.md), a [Fase C](docs/motionlab_fase_c.md) e a [Fase E](docs/motionlab_fase_e.md).
+O caminho serial é a interface local da bancada. O transporte IoT opcional foi exercitado com a ESP32 por Wi-Fi e MQTT/TLS até a persistência das amostras, com limites registrados no [ensaio de bancada](docs/motionlab_bancada_iot_2026-11-12.md). O fluxo inferior foi demonstrado com dados simulados, incluindo o DAG real do Airflow, executado na subida da stack e pelo agendador a cada 15 minutos ([verificação de 01/12](docs/evidencias/am-2026-12-01/README.md)). O desempenho físico dos gestos não é comprovado por essa demonstração. Consulte a [arquitetura](docs/motionlab_arquitetura.md), a [Fase C](docs/motionlab_fase_c.md) e a [Fase E](docs/motionlab_fase_e.md).
 
 ## Hardware
 
@@ -90,14 +90,13 @@ Dashboard em [127.0.0.1:8767](http://127.0.0.1:8767/), API em [127.0.0.1:8768](h
 
 ## Treinamento e avaliação
 
-O experimento separa grupos de desenvolvimento e teste, compara modelos e registra origem, configuração e artefatos. Após instalar as dependências de ML/MLOps, o exemplo abaixo gera um corpus **sintético** e executa o fluxo isolado, sem escrever no firmware. Gere o corpus apenas se o diretório de destino ainda não contiver arquivos que precise preservar:
+O experimento separa grupos de desenvolvimento e teste, compara modelos e registra origem, configuração e artefatos. Após instalar as dependências de ML/MLOps, o comando abaixo roda o experimento de referência sobre o dataset bootstrap **simulado**, versionado em `data/bootstrap/`, sem escrever no firmware. Leva cerca de 10 minutos:
 
 ```powershell
-.\.venv\Scripts\python.exe -m ml.collection --generate-synthetic-corpus --output-dir data/raw/synthetic
-.\.venv\Scripts\python.exe -m ml.experiment --raw-dir data/raw/synthetic --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --tune
+.\.venv\Scripts\python.exe -m ml.experiment --raw-dir data/bootstrap --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db
 ```
 
-As opções comparam também KNN, AdaBoost e um baseline aprendido, fazem Grid Search de hiperparâmetros com validação agrupada e rodam LeaveOneGroupOut. Os resultados ficam em `data/experiments/synthetic/`, ignorado pelo Git. Dependências adicionais, validação cruzada, rastreamento MLflow, exportação e limites metodológicos estão na [documentação de ML/MLOps](docs/motionlab_mlops.md#experimento-completo-sem-hardware). Esses resultados descrevem o cenário sintético; não medem generalização para gestos físicos. A coleta real requer autorização, identificação de origem e cuidado com dados de participantes.
+As opções comparam árvore de decisão, Random Forest, MLP, KNN e AdaBoost com o baseline de regressão logística e com as regras, fazem Grid Search de hiperparâmetros com validação agrupada por participante e rodam LeaveOneGroupOut. A grade completa (151 combinações) é o padrão; `--search-profile compact` usa a grade reduzida do retreino do Airflow (49 combinações). Sem compilador C, retire `--verify-cpp`. Os resultados ficam em `data/experiments/synthetic/`, ignorado pelo Git; o registro do experimento de referência está em [reports/experimento/](reports/experimento/README.md). Requisitos, resultados e limites metodológicos estão em [docs/aprendizado_maquina.md](docs/aprendizado_maquina.md); as dependências adicionais, no [ambiente de ML/MLOps](docs/motionlab_mlops.md#ambiente-local-reproduzível). Esses resultados descrevem o cenário sintético; não medem generalização para gestos físicos. A coleta real requer autorização, identificação de origem e cuidado com dados de participantes.
 
 ## Testes e reprodutibilidade
 
@@ -106,7 +105,7 @@ A suíte Python completa também cobre MQTT, provisionamento do broker, MLflow e
 ```powershell
 uv pip install --python .venv/Scripts/python.exe -r requirements-mlops.lock
 .\.venv\Scripts\python.exe -m pytest -q
-node --test tests/test_lab_ui.cjs tests/test_web_ui.cjs tests/test_guide_ui.cjs
+node --test tests/test_lab_ui.cjs tests/test_web_ui.cjs tests/test_guide_ui.cjs tests/test_piano_ui.cjs
 .\.venv\Scripts\python.exe -m platformio run -d firmware
 ```
 
@@ -116,7 +115,7 @@ O build requer PlatformIO no ambiente virtual (`python -m pip install platformio
 
 - A interface e os fluxos de software estão implementados; a validação física completa, o desempenho dos gestos com participantes e ensaios longos do fluxo IoT permanecem pendentes.
 - O LCD não faz parte da montagem atual. O firmware só inicializa o barramento I2C (GPIO21/GPIO22) e a animação de boot quando compilado com `MOTIONLAB_LCD_HW_ENABLED=1`; o padrão é 0. Sem LCD, a tarefa do LCD também não é criada: o quadro 20×4 da interface antiga sai da tarefa serial, só quando é enviado.
-- O firmware compila do zero com a plataforma fixada em `firmware/platformio.ini` (Espressif 32 7.0.1, Arduino-ESP32 2.0.17), nos ambientes `esp32dev` e `esp32dev-iot-example` ([build de 01/12/2026](docs/evidencias/embarcados-2026-12-01/README.md)). O modelo embarcado é a MLP do experimento de referência; latência, memória livre e folga das pilhas na placa ainda não foram medidas.
+- O firmware compila do zero com a plataforma fixada em `firmware/platformio.ini` (Espressif 32 7.0.1, Arduino-ESP32 2.0.17), nos ambientes `esp32dev` e `esp32dev-iot-example` ([build de 01/12/2026](docs/evidencias/embarcados-2026-12-01/README.md)). O modelo embarcado é a MLP 32×16 do experimento de referência anterior (`20261201T043111_071657c0`); a MLP 64×32 do experimento atual ainda não foi embarcada. Latência, memória livre e folga das pilhas na placa ainda não foram medidas.
 - O envio Wi-Fi/MQTT exige uma configuração local (`firmware/communication/iot_config.local.h`, ignorada pelo Git). Com certificado da CA configurado, a conexão usa TLS; sem certificado, o envio fica desativado, a menos que `MOTIONLAB_ALLOW_INSECURE_LAN` seja habilitado explicitamente para usar TCP sem criptografia em rede local restrita. Um clone limpo compila sem Wi-Fi/MQTT ativo.
 - Áudio, envio real de teclas e controle de apresentações externas precisam de validação manual no ambiente de uso.
 - Modelos, sessões e resultados locais são ignorados pelo Git; um clone pode não ter o modelo necessário para a fonte ML no host.
@@ -130,7 +129,7 @@ O build requer PlatformIO no ambiente virtual (`python -m pip install platformio
 | [firmware/](firmware/) | Firmware ESP32 e configuração PlatformIO |
 | [hardware/](hardware/) | Netlists, diagramas, Wokwi e guias de montagem |
 | [ml/](ml/) · [simulator/](simulator/) | Pipeline de gestos e aquisição simulada |
-| [ops/](ops/) · [notebooks/](notebooks/) | Infraestrutura de experimentos e notebook acadêmico |
+| [ops/](ops/) · [notebooks/](notebooks/) | Infraestrutura de experimentos e notebooks de EDA e de modelagem |
 | [tests/](tests/) · [docs/](docs/README.md) | Testes, documentação e registros de validação |
 | [teste-hcsr04/](teste-hcsr04/) · [teste-lcd/](teste-lcd/) · [teste-i2c-scan/](teste-i2c-scan/) | Projetos e registros de bancada, alguns históricos |
 
