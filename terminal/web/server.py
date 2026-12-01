@@ -51,6 +51,7 @@ class MotionPetServer(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         self.session.close()
+        self.ml_api.close()
 
 
 class MotionPetHandler(BaseHTTPRequestHandler):

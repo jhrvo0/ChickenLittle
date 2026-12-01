@@ -177,3 +177,30 @@ def test_api_exposes_nullable_far_without_breaking_legacy_field(experiment, tmp_
     result = evaluation_summary(tmp_path / "runs")["synthetic"]["metrics"]["rule_baseline"]
     assert result["far_neutral"] == {"status": "pending_no_neutral_samples", "value": None, "support": 0}
     assert result["false_activation_rate_neutral"] == 0
+
+
+def test_dashboard_proxy_bounds_slow_service_lookup(monkeypatch):
+    """Com a API parada, resolver o nome do serviço pode levar segundos; o proxy não espera por isso."""
+    import time
+    from terminal.web.ml_client import MlApiClient
+
+    client = MlApiClient("http://api:8768", timeout=0.2)
+    try:
+        def slow_lookup(route, payload):
+            time.sleep(2)
+            return None
+        monkeypatch.setattr(client, "_call", slow_lookup)
+        started = time.monotonic()
+        code, body = client.request("status")
+        assert code == 503 and body["error"] == "ml_service_unavailable" and body["metrics"] is None
+        assert time.monotonic() - started < 1.5
+        # Na janela seguinte o proxy responde de imediato, sem abrir outra chamada lenta.
+        calls = []
+        monkeypatch.setattr(client, "_call", lambda route, payload: calls.append(route))
+        assert client.request("predictions")[0] == 503 and calls == []
+        # Passada a janela, volta a consultar o serviço.
+        client._down_until = 0.0
+        monkeypatch.setattr(client, "_call", lambda route, payload: (200, {"status": "ready"}))
+        assert client.request("status") == (200, {"status": "ready"})
+    finally:
+        client.close()
