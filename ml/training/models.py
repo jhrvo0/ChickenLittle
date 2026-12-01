@@ -24,10 +24,12 @@ class TrainingConfig:
 
     seed: int = 42
     class_names: tuple[str, ...] = CORE_GESTURE_CLASSES
-    dt_max_depth: int = 5
+    # Profundidade None = árvore sem limite de profundidade: cresce até as folhas ficarem puras ou
+    # pequenas demais para dividir (min_samples_leaf).
+    dt_max_depth: int | None = 5
     dt_min_samples_leaf: int = 3
     rf_n_estimators: int = 25
-    rf_max_depth: int = 6
+    rf_max_depth: int | None = 6
     rf_min_samples_leaf: int = 2
     mlp_hidden_layers: tuple[int, ...] = (16, 8)
     mlp_max_iter: int = 1200
@@ -42,6 +44,8 @@ class TrainingConfig:
     knn_weights: str = "distance"
     ada_n_estimators: int = 50
     ada_learning_rate: float = 0.5
+    # Profundidade da árvore base do AdaBoost: 1 é o toco, que separa por uma única feature.
+    ada_base_depth: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -190,8 +194,10 @@ def build_candidate_models(config: TrainingConfig | None = None) -> dict[str, An
                 ("knn", KNeighborsClassifier(n_neighbors=cfg.knn_n_neighbors, weights=cfg.knn_weights)),
             ]
         )
+        # A profundidade da árvore base limita a capacidade do AdaBoost: com toco, cada estimador
+        # olha uma feature só e o conjunto é aditivo, sem interação entre features.
         candidates["adaboost"] = AdaBoostClassifier(
-            estimator=DecisionTreeClassifier(max_depth=1, class_weight="balanced", random_state=cfg.seed),
+            estimator=DecisionTreeClassifier(max_depth=cfg.ada_base_depth, class_weight="balanced", random_state=cfg.seed),
             n_estimators=cfg.ada_n_estimators,
             learning_rate=cfg.ada_learning_rate,
             random_state=cfg.seed,

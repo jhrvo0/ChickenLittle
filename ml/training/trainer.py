@@ -154,7 +154,12 @@ def train_candidate_models(
     stabilizer_config: StabilizerConfig | None = None,
     require_real_data: bool = False,
 ) -> tuple[dict[str, TrainedBundle], DatasetSplit]:
-    """Particiona os dados sem vazamento, treina os 4 modelos candidatos e calcula métricas multicritério."""
+    """Particiona os dados sem vazamento, treina os candidatos e calcula métricas multicritério.
+
+    Os candidatos vêm de `build_candidate_models`: regras, árvore de decisão, floresta aleatória e
+    MLP sempre; KNN e AdaBoost com `include_extended_candidates`; o baseline logístico com
+    `include_learned_baseline`.
+    """
     from ml.evaluation.metrics import (
         estimate_esp32_memory,
         evaluate_classification_metrics,

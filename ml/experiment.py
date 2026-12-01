@@ -23,7 +23,7 @@ from ml.schemas import CORE_GESTURE_CLASSES, FEATURE_NAMES, PreprocessingConfig
 from ml.training.models import TrainingConfig
 from ml.training.splitter import split_windows_grouped, windows_to_xy
 from ml.training.trainer import save_trained_bundle, select_best_embeddable_bundle, train_candidate_models
-from ml.validation import compare_models_statistically, cross_validate_grouped, search_hyperparameters, tune_tree_depth
+from ml.validation import SEARCH_PROFILES, compare_models_statistically, cross_validate_grouped, search_hyperparameters, tune_tree_depth
 
 COHORT_ORIGIN = {"real": "real_hardware", "synthetic": "synthetic_simulator", "demo": "synthetic_simulator"}
 
@@ -63,7 +63,8 @@ def dataset_digest(records):
 
 
 def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
-                   leave_one_out=False, tracking_uri=None, verify_cpp=False, training_config=None, tune=False, orchestration=None, search=None):
+                   leave_one_out=False, tracking_uri=None, verify_cpp=False, training_config=None, tune=False, orchestration=None, search=None,
+                   search_profile="full"):
     records = load_raw_records_from_path(raw_dir)
     quality = validate_corpus(records, cohort)
     p_cfg = PreprocessingConfig()
@@ -139,7 +140,9 @@ def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
         else:
             manifest["tuning"] = {"status": "not_requested", "trials": []}
         if search:
-            cfg, manifest["hyperparameter_search"] = search_hyperparameters(development, cfg, group_attr, method=search)
+            # O perfil da grade fica registrado no próprio resultado da busca ("profile").
+            cfg, manifest["hyperparameter_search"] = search_hyperparameters(development, cfg, group_attr, method=search,
+                                                                            profile=search_profile)
             manifest["training"] = cfg.to_dict()
         else:
             manifest["hyperparameter_search"] = {"status": "not_requested"}
@@ -218,6 +221,8 @@ def main(argv=None):
     parser.add_argument("--tune", action="store_true", help="Compara profundidades 3, 5 e 7 da árvore só na CV de desenvolvimento.")
     parser.add_argument("--search", choices=("grid", "random"),
                         help="Grid Search ou Random Search de hiperparâmetros por modelo, com k-fold agrupado (estratificado quando possível) no desenvolvimento.")
+    parser.add_argument("--search-profile", choices=tuple(SEARCH_PROFILES), default="full",
+                        help="Grade da busca: full (experimento de referência) ou compact (recorte da completa, usado no retreino agendado).")
     parser.add_argument("--extended-models", action="store_true", help="Inclui KNN e AdaBoost na comparação.")
     parser.add_argument("--learned-baseline", action="store_true", help="Inclui o baseline aprendido (regressão logística).")
     args = parser.parse_args(argv)
@@ -225,7 +230,7 @@ def main(argv=None):
                          include_learned_baseline=args.learned_baseline)
     out = run_experiment(args.raw_dir, cohort=args.cohort, output_root=args.output_root, seed=args.seed,
                          leave_one_out=args.leave_one_group_out, tracking_uri=args.tracking_uri, verify_cpp=args.verify_cpp, tune=args.tune,
-                         training_config=cfg, search=args.search)
+                         training_config=cfg, search=args.search, search_profile=args.search_profile)
     print(f"Experimento salvo em {out}; cohort={args.cohort}; validação física pendente.")
     return 0
 

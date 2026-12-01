@@ -116,8 +116,16 @@ def log_experiment(uri, experiment_name, run_dir, manifest, bundles, report):
 
 
 def log_hyperparameter_search(uri, experiment_name, manifest):
-    """Experimento próprio para a otimização: um run pai por execução, um filho por combinação avaliada."""
+    """Experimento próprio para a otimização: um run pai por execução, um filho por combinação avaliada.
+
+    O run pai registra o perfil da grade ("profile") quando o manifesto o traz; manifestos anteriores
+    aos perfis não têm o campo e são registrados sem ele.
+    """
     import mlflow
+
+    def param_text(value):
+        # Listas (camadas da MLP) em JSON; None (profundidade sem limite) como o texto "None".
+        return json.dumps(value) if isinstance(value, list) else "None" if value is None else value
 
     search = manifest.get("hyperparameter_search", {})
     tuning = manifest.get("tuning", {})
@@ -133,13 +141,15 @@ def log_hyperparameter_search(uri, experiment_name, manifest):
         if evaluated:
             mlflow.log_params({"method": search["method"], "cv": search["cv"], "group_attr": search["group_attr"],
                                "selection_metric": search["selection_metric"]})
+            if search.get("profile"):
+                mlflow.log_param("profile", search["profile"])
             for model, family in search["models"].items():
                 if family.get("best_cv_f1_macro") is not None:
                     mlflow.log_metric(f"{model}_best_cv_f1_macro", family["best_cv_f1_macro"])
                     mlflow.log_dict(family["best_params"], f"best_params/{model}.json")
                 for index, trial in enumerate(family["trials"]):
                     with mlflow.start_run(run_name=f"{model}-{index:02d}", nested=True, tags={**tags, "model": model}):
-                        mlflow.log_params({k: json.dumps(v) if isinstance(v, list) else v for k, v in trial["params"].items()})
+                        mlflow.log_params({k: param_text(v) for k, v in trial["params"].items()})
                         for key in ("cv_f1_macro", "cv_f1_macro_std", "train_f1_macro", "generalization_gap"):
                             if trial.get(key) is not None:
                                 mlflow.log_metric(key, trial[key])

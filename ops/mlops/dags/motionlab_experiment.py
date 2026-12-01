@@ -140,9 +140,11 @@ def motionlab_experiment():
         from ml.experiment import run_experiment
         from ml.training.models import TrainingConfig
         from pathlib import Path
+        # O retreino agendado roda com 1 CPU e usa o perfil compacto da busca; a grade completa roda
+        # no experimento de referência.
         run = run_experiment(spec["raw_dir"], cohort=spec["cohort"],
                              output_root=str(Path(spec["data_root"]) / "experiments"),
-                             leave_one_out=True, search="grid",
+                             leave_one_out=True, search="grid", search_profile="compact",
                              training_config=TrainingConfig(include_learned_baseline=True,
                                                             include_extended_candidates=True),
                              orchestration={"engine": "apache_airflow", "dag_id": "motionlab_experiment", "run_id": spec["airflow_run_id"]},

@@ -127,25 +127,113 @@ def tune_tree_depth(windows, config, group_attr):
         "caveat": "CV após tuning é descritiva; o holdout externo é a estimativa final reservada."}
 
 
-# Espaços de busca pequenos de propósito: rodam dentro do Airflow com 1 CPU e 1,4 GB.
-# Chaves "<modelo>__<campo do TrainingConfig>" para aplicar o vencedor sem mapeamento manual.
+# Dois perfis de grade, com as mesmas chaves: por modelo, cada parâmetro é um campo do TrainingConfig,
+# para aplicar o vencedor sem mapeamento manual.
+# - "full" (SEARCH_SPACES): grade do experimento de referência, com limites escolhidos numa exploração
+#   só com os participantes de desenvolvimento. A cada execução, `boundary_hits` aponta o vencedor que
+#   ainda ficar na borda e diz se ela é um limite natural do parâmetro (ver NATURAL_FLOORS).
+# - "compact" (COMPACT_SEARCH_SPACES): recorte da grade completa em torno dos vencedores dela, para o
+#   retreino agendado no Airflow, que roda com 1 CPU e 1,4 GB.
+# Listas em ordem crescente, com None (sem limite de profundidade) por último: no empate total vence
+# a primeira combinação na ordem da grade, isto é, a mais simples.
 SEARCH_SPACES = {
     # O baseline também é ajustado: compará-lo sem busca favoreceria os outros modelos.
     "logistic_regression_baseline": {"lr_c": [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]},
-    "decision_tree": {"dt_max_depth": [3, 5, 7, 9], "dt_min_samples_leaf": [1, 3, 5]},
-    "random_forest": {"rf_n_estimators": [25, 50, 100], "rf_max_depth": [4, 6, 8], "rf_min_samples_leaf": [1, 2, 4]},
-    "mlp_compact": {"mlp_hidden_layers": [(16, 8), (32, 16), (16,)], "mlp_alpha": [1e-4, 1e-3, 1e-2]},
-    "knn": {"knn_n_neighbors": [3, 5, 7, 11, 15], "knn_weights": ["uniform", "distance"]},
-    "adaboost": {"ada_n_estimators": [25, 50, 100], "ada_learning_rate": [0.1, 0.5, 1.0]},
+    "decision_tree": {"dt_max_depth": [3, 5, 7, 9, 12, 16, None], "dt_min_samples_leaf": [1, 3, 5]},
+    "random_forest": {"rf_n_estimators": [25, 50, 100, 200], "rf_max_depth": [6, 8, 10, 12, None], "rf_min_samples_leaf": [1, 2, 4]},
+    "mlp_compact": {"mlp_hidden_layers": [(16,), (16, 8), (32, 16), (64, 32), (128, 64)], "mlp_alpha": [1e-4, 1e-3, 1e-2, 1e-1]},
+    "knn": {"knn_n_neighbors": [1, 3, 5, 7, 11, 15], "knn_weights": ["uniform", "distance"]},
+    # A taxa vai até 1,0, que é o AdaBoost original (sem encolhimento do peso de cada estimador).
+    "adaboost": {"ada_n_estimators": [100, 200, 400, 800], "ada_learning_rate": [0.5, 1.0], "ada_base_depth": [1, 2, 3, 4]},
 }
 
+# Todo valor do perfil compacto existe na grade completa (conferido nos testes).
+COMPACT_SEARCH_SPACES = {
+    "logistic_regression_baseline": {"lr_c": [10.0, 100.0, 1000.0]},
+    "decision_tree": {"dt_max_depth": [9, 16, None], "dt_min_samples_leaf": [1, 3]},
+    "random_forest": {"rf_n_estimators": [25, 50, 100], "rf_max_depth": [10, 12, None], "rf_min_samples_leaf": [1, 2]},
+    "mlp_compact": {"mlp_hidden_layers": [(32, 16), (64, 32)], "mlp_alpha": [1e-3, 1e-2]},
+    "knn": {"knn_n_neighbors": [1, 3, 5], "knn_weights": ["uniform", "distance"]},
+    "adaboost": {"ada_n_estimators": [100, 200], "ada_learning_rate": [0.5, 1.0], "ada_base_depth": [1, 2, 3]},
+}
 
-def search_hyperparameters(windows, config, group_attr, *, method="grid", n_iter=6, models=None):
-    """Grid Search ou Random Search por modelo, com GroupKFold só nos grupos de desenvolvimento.
+SEARCH_PROFILES = {"full": SEARCH_SPACES, "compact": COMPACT_SEARCH_SPACES}
 
-    Cada combinação é avaliada por F1-macro médio nos folds agrupados, com o F1 de treino ao lado
-    para expor sobreajuste. O holdout externo não participa. O vencedor de cada família é
-    aplicado ao TrainingConfig devolvido.
+# Limites naturais: valores além dos quais a grade não tem para onde crescer. Um vencedor neles está
+# na borda, mas a grade não ficou curta. None na profundidade é um teto, e não um piso, e a taxa 1,0
+# do AdaBoost é o limite do método usado (acima dela o peso de cada estimador é ampliado, o que já
+# não é o AdaBoost original); os dois usam o mesmo campo `natural_floor` no resultado.
+NATURAL_FLOORS = {
+    "dt_min_samples_leaf": {1: "Uma amostra por folha: não há folha menor."},
+    "rf_min_samples_leaf": {1: "Uma amostra por folha: não há folha menor."},
+    "knn_n_neighbors": {1: "Um vizinho: não há k menor."},
+    "ada_base_depth": {1: "Toco (profundidade 1): não há árvore base menor."},
+    "ada_learning_rate": {1.0: "Taxa 1,0: o AdaBoost original, sem encolhimento; a grade não passa dela."},
+    "dt_max_depth": {None: "Árvore sem limite de profundidade: não há profundidade maior."},
+    "rf_max_depth": {None: "Árvores sem limite de profundidade: não há profundidade maior."},
+}
+
+# Parâmetros sem ordem entre os valores: primeiro e último da lista não são borda de nada.
+CATEGORICAL_PARAMS = frozenset({"knn_weights"})
+
+
+def _as_json(value):
+    """Valor de hiperparâmetro no formato do resultado: tupla vira lista; None fica None (null)."""
+    return list(value) if isinstance(value, tuple) else value
+
+
+def _boundary_hits(space, trials, best):
+    """Parâmetros ordenados cujo valor vencedor ficou no primeiro ou no último valor da grade.
+
+    `space` é a grade da família, `trials` as tentativas avaliadas e `best` a vencedora, com os
+    parâmetros no formato do resultado (listas no lugar de tuplas). Para cada parâmetro ordenado com
+    pelo menos 2 valores e vencedor na borda, `gain_vs_neighbor` é o F1 de validação do vencedor
+    menos o da combinação igual a ele, exceto por este parâmetro no valor vizinho da grade; fica None
+    quando essa combinação não foi avaliada (Random Search). Função pura: não treina nada.
+    """
+    hits = []
+    for param, values in space.items():
+        if param in CATEGORICAL_PARAMS or len(values) < 2:
+            continue
+        grid = [_as_json(v) for v in values]
+        value = best["params"][param]
+        if value == grid[0]:
+            edge, neighbor = "first", grid[1]
+        elif value == grid[-1]:
+            edge, neighbor = "last", grid[-2]
+        else:
+            continue
+        # Busca por igualdade, não por hash: valores podem ser listas (camadas da MLP).
+        note = next((text for limit, text in NATURAL_FLOORS.get(param, {}).items() if limit == value), None)
+        target = {**best["params"], param: neighbor}
+        other = next((t for t in trials if t["params"] == target and t.get("cv_f1_macro") is not None), None)
+        gain = None if other is None or best.get("cv_f1_macro") is None else float(best["cv_f1_macro"] - other["cv_f1_macro"])
+        hits.append({"param": param, "value": value, "edge": edge, "natural_floor": note is not None,
+                     "expandable": note is None, "note": note, "gain_vs_neighbor": gain})
+    return hits
+
+
+def search_hyperparameters(windows, config, group_attr, *, method="grid", n_iter=6, models=None, profile="full"):
+    """Grid Search ou Random Search por família de modelo, só nos grupos de desenvolvimento.
+
+    Cada combinação passa por `cross_validate_grouped`: k-fold agrupado, com cada participante inteiro
+    em um fold, usando StratifiedGroupKFold quando cada classe aparece em grupos suficientes e
+    GroupKFold como alternativa. A combinação é avaliada pelo F1-macro médio nos folds de validação,
+    com o F1 de treino ao lado para expor sobreajuste. O teste reservado não participa.
+
+    `profile` escolhe a grade: "full" (SEARCH_SPACES), do experimento de referência, ou "compact"
+    (COMPACT_SEARCH_SPACES), recorte da completa para o retreino agendado no Airflow. No Random
+    Search, `n_iter` combinações da grade são sorteadas por família e avaliadas na ordem da grade.
+
+    Critério de escolha: maior F1-macro médio de validação; em empate, menor diferença
+    treino-validação; persistindo o empate, a primeira combinação na ordem da grade. Como as listas
+    são crescentes, entre árvores equivalentes vence a de menor profundidade. O vencedor de cada
+    família é aplicado ao TrainingConfig devolvido.
+
+    O resultado traz `profile` e, por família, a grade avaliada (`search_space`, serializável em JSON:
+    tuplas viram listas e None vira null) e `boundary_hits`: os parâmetros ordenados cujo vencedor
+    ficou no primeiro ou no último valor da grade, com a indicação de limite natural e o ganho sobre o
+    valor vizinho (ver `_boundary_hits`). Vencedor na borda sem limite natural sugere ampliar a grade.
     """
     from dataclasses import replace
     from itertools import product
@@ -153,7 +241,10 @@ def search_hyperparameters(windows, config, group_attr, *, method="grid", n_iter
 
     if method not in ("grid", "random"):
         raise ValueError("Método de busca: grid ou random.")
-    names = [m for m in (models or SEARCH_SPACES) if m in SEARCH_SPACES]
+    if profile not in SEARCH_PROFILES:
+        raise ValueError(f"Perfil de busca desconhecido: {profile!r}. Use {' ou '.join(SEARCH_PROFILES)}.")
+    spaces = SEARCH_PROFILES[profile]
+    names = [m for m in (models or spaces) if m in spaces]
     if not config.include_extended_candidates:
         names = [m for m in names if m not in ("knn", "adaboost")]
     if not config.include_learned_baseline:
@@ -161,34 +252,38 @@ def search_hyperparameters(windows, config, group_attr, *, method="grid", n_iter
     rng = random.Random(config.seed)
     families, best_config = {}, config
     for name in names:
-        space = SEARCH_SPACES[name]
+        space = spaces[name]
         keys = list(space)
+        search_space = {k: [_as_json(v) for v in space[k]] for k in keys}
         combos = [dict(zip(keys, values)) for values in product(*(space[k] for k in keys))]
         if method == "random" and len(combos) > n_iter:
-            combos = rng.sample(combos, n_iter)
+            # Sorteia posições e mantém a ordem da grade: o desempate final é o mesmo do Grid Search.
+            combos = [combos[i] for i in sorted(rng.sample(range(len(combos)), n_iter))]
         trials = []
         for params in combos:
             cfg = replace(config, **params)
             candidate = build_candidate_models(cfg)[name]
             cv = cross_validate_grouped(windows, cfg, group_attr=group_attr, candidates={name: candidate})
             model = cv.get("models", {}).get(name, {})
-            trials.append({"params": {k: list(v) if isinstance(v, tuple) else v for k, v in params.items()},
+            trials.append({"params": {k: _as_json(v) for k, v in params.items()},
                            "status": cv["status"], "cv_f1_macro": model.get("f1_macro_mean"),
                            "cv_f1_macro_std": model.get("f1_macro_std"),
                            "train_f1_macro": model.get("train_f1_macro_mean"),
                            "generalization_gap": model.get("generalization_gap")})
         complete = [t for t in trials if t["status"] == "evaluated" and t["cv_f1_macro"] is not None]
         if not complete:
-            families[name] = {"status": "pending", "trials": trials}
+            families[name] = {"status": "pending", "search_space": search_space, "boundary_hits": [], "trials": trials}
             continue
-        # Empate: menor diferença treino-validação (modelo mais estável).
+        # Empate no F1: menor diferença treino-validação (modelo mais estável). Persistindo o empate,
+        # max() devolve o primeiro encontrado, ou seja, a primeira combinação na ordem da grade.
         best = max(complete, key=lambda t: (t["cv_f1_macro"], -(t["generalization_gap"] or 0.0)))
         applied = {k: tuple(v) if isinstance(v, list) else v for k, v in best["params"].items()}
         best_config = replace(best_config, **applied)
         families[name] = {"status": "selected_on_development_cv", "best_params": best["params"],
                           "best_cv_f1_macro": best["cv_f1_macro"], "evaluated_combinations": len(trials),
+                          "search_space": search_space, "boundary_hits": _boundary_hits(space, trials, best),
                           "trials": trials}
-    return best_config, {"status": "evaluated" if families else "not_applicable", "method": method,
+    return best_config, {"status": "evaluated" if families else "not_applicable", "method": method, "profile": profile,
                          "cv": "StratifiedGroupKFold/GroupKFold (ver validation)", "group_attr": group_attr, "scope": "development_only",
                          "selection_metric": "f1_macro", "models": families,
                          "caveat": "Seleção feita na CV de desenvolvimento; o holdout externo é a estimativa final."}
