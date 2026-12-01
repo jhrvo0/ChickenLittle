@@ -440,10 +440,11 @@ details.synthetic th{font:500 9.5px/1 var(--f-mono);letter-spacing:.12em;text-tr
 .conn-dialog .connect-row+.connect-row{margin-top:12px}
 .conn-dialog .close{margin-left:auto}
 
-/* ------------------------------------------------------------------ Motion Intelligence · níveis (05.1 ao vivo · 05.2 modelos · 05.3 inferências)
+/* ------------------------------------------------------------------ Motion Intelligence · níveis (05.1 ao vivo · 05.2 modelos · 05.3 inferências · 05.4 operação)
    O seletor é uma fileira tipográfica com fios, como o índice da home. Cada nível resume o próprio estado.
    B e C só desenham o que a API devolveu: null vira PENDENTE (contorno tracejado), nunca zero. */
-.intel-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(200px,auto);margin:0 0 44px;border-bottom:1px solid var(--line)}
+/* O segundo nível tem o nome mais longo: recebe mais largura para não quebrar em telas de notebook. */
+.intel-levels{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(170px,auto);margin:0 0 44px;border-bottom:1px solid var(--line)}
 .level{appearance:none;background:none;border:0;color:var(--ink-3);text-align:left;cursor:pointer;position:relative;padding:2px 24px 18px;display:grid;grid-template-columns:auto 1fr;column-gap:14px;row-gap:8px;align-content:start;transition:color .16s var(--ease)}
 .level:first-child{padding-left:0}
 .level+.level{border-left:1px solid var(--line)}
@@ -454,7 +455,7 @@ details.synthetic th{font:500 9.5px/1 var(--f-mono);letter-spacing:.12em;text-tr
 .level[aria-pressed="true"]::after{background:var(--ink);height:2px;bottom:-2px}
 .level-n{font:500 10.5px/1 var(--f-mono);letter-spacing:.14em;color:var(--ink-4);padding-top:8px}
 .level[aria-pressed="true"] .level-n{color:var(--ink-3)}
-.level-name{font:300 22px/1.15 var(--f-display);letter-spacing:-.01em}
+.level-name{font:300 21px/1.15 var(--f-display);letter-spacing:-.01em}
 .level-state{grid-column:2;font:500 9.5px/1.3 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);min-height:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .level-state[data-on="true"]{color:var(--ok)}
 .ml-service{border-left:1px solid var(--line);padding:2px 0 18px 24px;display:grid;gap:5px;align-content:start;justify-items:end;text-align:right;cursor:pointer;min-width:0}
@@ -516,8 +517,8 @@ details.synthetic th{font:500 9.5px/1 var(--f-mono);letter-spacing:.12em;text-tr
 /* B · comparação: dot plot (folds, CV ± dp, validação, teste) */
 .ml-compare{grid-column:span 8}
 .ml-focus{grid-column:span 4}
-.ml-tuning{grid-column:span 4}
-.ml-pipeline{grid-column:span 8}
+.ml-tuning{grid-column:span 12}
+.ml-pipeline{grid-column:span 12}
 .ml-plot{min-height:120px}
 .ml-compare:has(.ml-plot>.pending) .legend{display:none}
 .lg.fold::before{width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
@@ -630,14 +631,75 @@ details.synthetic th{font:500 9.5px/1 var(--f-mono);letter-spacing:.12em;text-tr
 .ledger tr.err td{color:var(--ink-3)}
 .ledger td.empty{padding:28px 0;color:var(--ink-3);border-top:1px dashed var(--line-3)}
 
+/* C · acerto por janela e sessão em detalhe: a medida honesta é a das sessões que o modelo não viu */
+.inf-summary{grid-template-columns:1fr 1fr;gap:0 48px}
+.inf-summary .kv{padding:14px 0 4px}
+.inf-summary .kv b{font:300 60px/1 var(--f-num);letter-spacing:-.02em;color:var(--ink-2)}
+.inf-summary .kv.unseen b{color:var(--ink)}
+.inf-summary .kv small,.tl-kv .kv small,.ops-indicators .kv small{display:block;margin-top:8px;font:400 10.5px/1.4 var(--f-mono);color:var(--ink-3)}
+.inf-timeline .panel-head{margin-bottom:12px}
+.inf-timeline .ml-marks{margin-bottom:14px}
+.mlplot.tl .lane{font:500 9.5px var(--f-mono);letter-spacing:.1em;fill:var(--ink-3)}
+.mlplot.tl .exp{fill:rgba(255,255,255,.09)}
+.mlplot.tl .hit{fill:var(--ink)}
+.mlplot.tl .amb{fill:var(--ink-4)}
+.mlplot.tl .err{fill:var(--bad)}
+.lg.exp::before{width:14px;height:8px;border-radius:2px;background:rgba(255,255,255,.14)}
+.lg.hit::before{width:3px;height:10px;border-radius:1px;background:var(--ink)}
+.lg.err::before{width:3px;height:10px;border-radius:1px;background:var(--bad)}
+.lg.miss::before{width:2px;height:8px;border-radius:1px;background:var(--bad)}
+.tl-kv{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px}
+.tl-kv .kv b{font-size:18px;overflow-wrap:anywhere}
+.ledger tr.pick{cursor:pointer}
+.ledger tr.pick:hover td{color:var(--ink)}
+.ledger tr.pick:focus-visible{outline:1px solid var(--ink-3);outline-offset:-1px}
+.ledger tr.sel td{border-top-color:var(--line-3);color:var(--ink)}
+.ledger tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--ink)}
+.ledger th:first-child,.ledger td:first-child{padding-left:10px}
+.ledger td.none{color:var(--ink-4)}
+
+/* B · Grid Search: cada ponto é uma combinação; a escolhida é o ponto cheio, com os valores ao lado */
+.mlplot.grid .row{cursor:default}
+.mlplot.grid .best{font:400 12px var(--f-text);letter-spacing:0;fill:var(--ink-2)}
+.mlplot.grid .fold{fill:var(--ink-3);opacity:.75}
+.mlplot.grid .num{font-size:15px}
+
+/* D · operação (05.4): o que a stack está fazendo agora. Estado sempre com ponto + texto, nunca só cor */
+.ops-device{grid-column:span 12}
+.ops-device .panel-head h2{font-size:30px}
+.ops-device-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin-top:16px;min-height:26px}
+.ops-device-line .hint{margin:0}
+.ops-now{display:inline-flex;align-items:baseline;gap:10px}
+.ops-now .inf-glyph{font-size:22px;min-width:0}
+.ops-now b{font:300 24px/1 var(--f-display);letter-spacing:-.01em}
+.ops-now small{font:500 9.5px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.ops-services{grid-column:span 5}
+.ops-indicators{grid-column:span 7}
+.ops-pipeline{grid-column:span 12}
+.ops-services .panel-head h2,.ops-indicators .panel-head h2{font-size:24px}
+.svc-list{list-style:none;margin:0;padding:0}
+.svc-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.svc-list li.pending{display:block;border-top:0}
+.svc-name{display:grid;gap:3px;min-width:0}
+.svc-name b{font:400 14px/1.2 var(--f-text);color:var(--ink)}
+.svc-name small,.svc-state small{font:400 10.5px/1.3 var(--f-mono);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.svc-state{display:grid;gap:3px;justify-items:end;text-align:right;font:500 9.5px/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.svc-list li[data-state="bad"] .svc-state span,.svc-list li[data-state="bad"] .svc-name b{color:var(--bad)}
+.svc-list li[data-state="pending"] .svc-state span{color:var(--ink-3)}
+.ops-indicators .kv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ops-indicators .kv b{font-size:26px}
+.ops-indicators .kv.unseen b{font-size:34px;color:var(--ink)}
+.ops-indicators .kv.bad b{color:var(--bad)}
+
 /* ------------------------------------------------------------------ responsivo */
 @media (max-width:1440px){
   .conn-text small{display:none}
   .driver-select>span{display:none}
 }
 @media (max-width:1280px){
-  .ml-compare,.ml-pipeline{grid-column:span 12}
-  .ml-focus,.ml-tuning{grid-column:span 6}
+  .ml-compare,.ml-pipeline,.ml-tuning{grid-column:span 12}
+  .ml-focus{grid-column:span 12}
+  .ops-services,.ops-indicators{grid-column:span 12}
   .ml-published h2{font-size:46px}
   .ml-f1{font-size:80px}
   :root{--gutter:28px}
@@ -651,11 +713,13 @@ details.synthetic th{font:500 9.5px/1 var(--f-mono);letter-spacing:.12em;text-tr
   #strip-canvas{width:100px}
 }
 @media (max-width:1100px){
-  .intel-levels{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .intel-levels{grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
   .ml-service{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);padding:12px 0;justify-items:start;text-align:left;grid-template-columns:auto 1fr auto;align-items:center;gap:16px}
   .level{padding-left:18px;padding-right:18px}
   .level::after{left:18px;right:18px}
-  .level-name{font-size:19px}
+  .level-name{font-size:18px}
+  .inf-summary .kv b{font-size:44px}
+  .tl-kv{grid-template-columns:1fr 1fr}
   .ml-path{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:32px}
   .ml-path li:nth-child(3)::before{display:none}
   .inf-name{font-size:52px}

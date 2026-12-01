@@ -352,6 +352,7 @@
         <button class="level" type="button" data-level="live" aria-pressed="true"><span class="level-n">05.1</span><span class="level-name">Sinais ao vivo</span><span class="level-state" id="level-state-live">—</span></button>
         <button class="level" type="button" data-level="models" aria-pressed="false"><span class="level-n">05.2</span><span class="level-name">Modelos e experimentos</span><span class="level-state" id="level-state-models">—</span></button>
         <button class="level" type="button" data-level="inference" aria-pressed="false"><span class="level-n">05.3</span><span class="level-name">Inferências</span><span class="level-state" id="level-state-inference">—</span></button>
+        <button class="level" type="button" data-level="ops" aria-pressed="false"><span class="level-n">05.4</span><span class="level-name">Operação</span><span class="level-state" id="level-state-ops">—</span></button>
         <div class="ml-service" id="ml-service" role="status"></div>
       </nav>
 
@@ -448,12 +449,44 @@
             <div id="inf-query-result"></div>
           </div>
         </section>
+        <section class="panel inf-summary-panel">
+          <header class="panel-head"><div><span class="eyebrow">Acerto por janela · sessões rotuladas recebidas por MQTT</span><h2>O modelo publicado diante de dados novos</h2></div></header>
+          <dl class="kv-grid inf-summary" id="inf-summary"></dl>
+        </section>
+        <section class="panel inf-timeline" id="inf-timeline"></section>
         <section class="panel ledger-panel">
           <header class="panel-head">
             <div><span class="eyebrow">Histórico · sessões persistidas</span><h2>Previsões automáticas</h2></div>
-            <span class="hint ledger-scope">Última janela causal de cada sessão · fora do portão · não aciona módulos</span>
+            <span class="hint ledger-scope">Previsão: última janela causal de cada sessão · fora do portão · não aciona módulos · clique numa sessão para ver todas as janelas</span>
           </header>
-          <div class="table-wrap"><table class="history ledger"><thead><tr><th>Hora</th><th>Sessão</th><th>Entrada</th><th>Previsão</th><th>Distribuição</th><th>Conf.</th><th>Amostras / janelas</th><th>Modelo · treino</th><th>Estado</th></tr></thead><tbody id="inf-ledger"></tbody></table></div>
+          <div class="table-wrap"><table class="history ledger"><thead><tr><th>Hora</th><th>Sessão</th><th>Entrada</th><th>Previsão</th><th>Distribuição</th><th>Conf.</th><th>Amostras / janelas</th><th>Acerto / janela</th><th>Treino</th><th>Modelo · treino</th><th>Estado</th></tr></thead><tbody id="inf-ledger"></tbody></table></div>
+        </section>
+      </div>
+
+      <!-- 05.4 · operação em tempo de execução (/api/ml/monitor + /api/ml/telemetry) -->
+      <div class="ml-level" data-level="ops" id="ml-ops" hidden>
+        <p class="ml-notice" id="ml-notice-ops" hidden></p>
+        <section class="panel ops-device">
+          <header class="panel-head">
+            <div><span class="eyebrow">Dispositivo → MQTT → banco de dados → API · ~15 s</span><h2>Leituras da stack e classificação ao vivo</h2></div>
+            <div class="legend"><span class="lg filt">distância</span><span class="lg ir">IR</span><span class="lg ml">janela classificada</span><span class="lg miss">sem eco</span></div>
+          </header>
+          <canvas id="ops-chart" class="intel-chart ops-chart" aria-label="Série temporal das leituras do dispositivo da stack e classe prevista em cada janela"></canvas>
+          <div class="ops-device-line" id="ops-device"></div>
+        </section>
+        <section class="panel ops-services">
+          <header class="panel-head"><div><span class="eyebrow">Serviços da stack</span><h2>Funcionamento agora</h2></div></header>
+          <ul class="svc-list" id="ops-services"></ul>
+          <p class="hint">Sondas feitas pela API a cada 5 s. Com um serviço fora do ar, a inferência do modelo publicado continua.</p>
+        </section>
+        <section class="panel ops-indicators">
+          <header class="panel-head"><div><span class="eyebrow">Indicadores</span><h2>Ingestão e inferência</h2></div></header>
+          <dl class="kv-grid" id="ops-indicators"></dl>
+        </section>
+        <section class="panel ops-pipeline">
+          <header class="panel-head"><div><span class="eyebrow">Pipeline de dados</span><h2>Do dispositivo ao modelo em produção</h2></div></header>
+          <div id="ops-pipeline"></div>
+          <p class="hint">O Airflow confere os dados a cada 15 minutos: com sessões novas no banco, treina, registra no MLflow e publica o modelo; sem dados novos, não treina.</p>
         </section>
       </div>
     </section>

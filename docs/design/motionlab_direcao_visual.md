@@ -151,6 +151,17 @@ Sem redesign: a tela ganhou três níveis numa fileira tipográfica (05.1 · 05.
 - **Honestidade:** `null`/ausente → "—" em tinta apagada ou marca PENDENTE; confiança nunca arredonda para 100% (">99%") e é dita "não calibrada"; coorte pendente não é clicável.
 - **Falhas e ritmo:** status e previsões a cada 10 s, avaliações a cada 60 s, só com a tela visível; em falha só o status é consultado, a cada 30 s, e a volta recarrega tudo. Dados antigos ficam a 50% de opacidade com "Dados desatualizados · exibindo a leitura de HH:MM:SS"; 503 não configurado / indisponível, 403 e falta de comunicação têm textos próprios numa única linha de aviso.
 
+## 5c. Operação em tempo de execução no Motion Intelligence (2026-12-01)
+A fileira de níveis ganhou o quarto, **05.4 Operação**, que mostra o que a stack Docker está fazendo agora. Os outros dois níveis de ML receberam painéis novos. Nenhuma cor nova: identidade por posição, glifo e texto.
+- **05.4 Operação** (`/api/ml/monitor` a cada 3 s e `/api/ml/telemetry` a cada 1 s, só com o nível aberto; `#intelligence/ops` abre direto nele):
+  - gráfico das leituras do dispositivo da stack (dispositivo → MQTT → banco → API) na mesma linguagem do 05.1, com quatro trilhas no topo, uma por gesto, onde cada janela classificada pelo modelo publicado vira um traço lavanda (opacidade pela confiança);
+  - lista de serviços com ponto de estado, nome, papel, "no ar há…" medido no relógio do servidor e latência da sonda;
+  - indicadores com a origem escrita embaixo de cada número; o **acerto em sessões novas** aparece separado do acerto geral, que inclui sessões do treino e é dito "otimista";
+  - caminho dos dados em cinco passos: dispositivo, banco, último treino do Airflow, publicação e modelo servido pela API.
+- **05.3 Inferências:** dois números grandes, acerto por janela em sessões novas (tinta) e em sessões do treino (apagado), e a **sessão em detalhe**: uma trilha por gesto, faixa clara para o esperado, traço para o previsto, vermelho só no erro; janelas de transição ficam apagadas e fora da conta. Clicar numa linha do histórico troca a sessão; o destaque do topo passou a ser a última sessão persistida, e não o dispositivo ao vivo.
+- **05.2 Modelos e experimentos:** o painel de tuning deu lugar ao **Grid Search**: uma linha por família de modelo, um ponto por combinação avaliada, ponto cheio na escolhida e os valores escolhidos à direita. Experimentos antigos, sem a busca, continuam mostrando a curva de profundidade da árvore.
+- **Falhas:** com o banco fora do ar a API responde na hora e o painel mostra "fora do ar" no serviço e no caminho dos dados; com a API fora do ar o nível fica a 50% de opacidade, com a mesma linha de aviso dos outros níveis.
+
 ## 6. Próximos refinamentos
 - Tela cheia do Air Slides com o mesmo tratamento do canvas (controles somem, aparecem no hover).
 - Variação de densidade do Motion Control para telas < 1280 px (hoje a coluna de segurança desce).
