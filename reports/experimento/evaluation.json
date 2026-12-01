@@ -1,5 +1,5 @@
 {
-  "generated_at_iso": "2026-11-30T23:30:59.618718+00:00",
+  "generated_at_iso": "2026-12-01T04:33:14.477079+00:00",
   "experimental_status": "AWAITING_REAL_DATA",
   "is_synthetic": true,
   "synthetic_disclaimer": "AVISO DE DADOS SINTÉTICOS: O conjunto de dados contém amostras geradas por simulador ('synthetic_simulator'). O status experimental é estritamente 'AWAITING_REAL_DATA'. Estes resultados validam unicamente a integridade funcional do pipeline, das regras causais e do código de inferência/estabilização, NÃO constituindo evidência de desempenho em hardware real.",
@@ -31,8 +31,8 @@
       "false_activation_rate_neutral": 0.1024,
       "neutral_support": 166,
       "false_activation_rate_neutral_status": "evaluated",
-      "latency_mean_ms": 0.0073,
-      "latency_p95_ms": 0.0071,
+      "latency_mean_ms": 0.0075,
+      "latency_p95_ms": 0.0077,
       "latency_scope": "notebook_python",
       "memory": {
         "serialized_bytes": 387,
@@ -111,8 +111,8 @@
       "false_activation_rate_neutral": 0.0301,
       "neutral_support": 166,
       "false_activation_rate_neutral_status": "evaluated",
-      "latency_mean_ms": 0.0868,
-      "latency_p95_ms": 0.1013,
+      "latency_mean_ms": 0.0895,
+      "latency_p95_ms": 0.125,
       "latency_scope": "notebook_python",
       "memory": {
         "serialized_bytes": 13305,
@@ -191,8 +191,8 @@
       "false_activation_rate_neutral": 0.0181,
       "neutral_support": 166,
       "false_activation_rate_neutral_status": "evaluated",
-      "latency_mean_ms": 4.5946,
-      "latency_p95_ms": 6.1861,
+      "latency_mean_ms": 4.7948,
+      "latency_p95_ms": 6.4768,
       "latency_scope": "notebook_python",
       "memory": {
         "serialized_bytes": 1017305,
@@ -271,8 +271,8 @@
       "false_activation_rate_neutral": 0.0,
       "neutral_support": 166,
       "false_activation_rate_neutral_status": "evaluated",
-      "latency_mean_ms": 0.3274,
-      "latency_p95_ms": 0.5274,
+      "latency_mean_ms": 0.3095,
+      "latency_p95_ms": 0.4741,
       "latency_scope": "notebook_python",
       "memory": {
         "serialized_bytes": 47241,
@@ -351,8 +351,8 @@
       "false_activation_rate_neutral": 0.0241,
       "neutral_support": 166,
       "false_activation_rate_neutral_status": "evaluated",
-      "latency_mean_ms": 0.6819,
-      "latency_p95_ms": 0.9206,
+      "latency_mean_ms": 0.6344,
+      "latency_p95_ms": 0.8588,
       "latency_scope": "notebook_python",
       "memory": {
         "serialized_bytes": 231664,
@@ -431,8 +431,8 @@
       "false_activation_rate_neutral": 0.0904,
       "neutral_support": 166,
       "false_activation_rate_neutral_status": "evaluated",
-      "latency_mean_ms": 0.9616,
-      "latency_p95_ms": 1.3293,
+      "latency_mean_ms": 0.9988,
+      "latency_p95_ms": 1.3356,
       "latency_scope": "notebook_python",
       "memory": {
         "serialized_bytes": 9236,
@@ -511,8 +511,8 @@
       "false_activation_rate_neutral": 0.0,
       "neutral_support": 166,
       "false_activation_rate_neutral_status": "evaluated",
-      "latency_mean_ms": 0.2892,
-      "latency_p95_ms": 0.4189,
+      "latency_mean_ms": 0.288,
+      "latency_p95_ms": 0.4821,
       "latency_scope": "notebook_python",
       "memory": {
         "serialized_bytes": 1977,
@@ -587,7 +587,7 @@
   "schema_version": 1,
   "cohort": "synthetic",
   "dataset_sha256": "38ad556df19ea33e45302984c9d817dee8d713fd1f186167c29d15a34235e6bb",
-  "experiment_id": "20261130T232900_6f6be71b",
+  "experiment_id": "20261201T043111_071657c0",
   "evaluation_scope": "grouped_holdout",
   "physical_validation": "pending"
 }

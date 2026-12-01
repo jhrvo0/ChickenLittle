@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "experiment_id": "20261130T232900_6f6be71b",
+  "experiment_id": "20261201T043111_071657c0",
   "status": "complete",
   "cohort": "synthetic",
   "data_origin": "synthetic_simulator",
   "dataset_sha256": "38ad556df19ea33e45302984c9d817dee8d713fd1f186167c29d15a34235e6bb",
   "seed": 42,
   "orchestration": null,
-  "generated_at_iso": "2026-11-30T23:29:00.248253+00:00",
+  "generated_at_iso": "2026-12-01T04:31:11.805405+00:00",
   "physical_validation": "pending",
   "software_only": true,
   "feature_names": [
@@ -598,35 +598,36 @@
     "tracking_uri": "sqlite:///data/experiments/mlflow.db",
     "baseline": {
       "status": "logged",
-      "run_id": "2f0de1f8d2bf40d58294808f2e0b5d65",
+      "run_id": "0c1c59d1330a4503a267dc5f2c536589",
       "experiment_id": "1",
       "experiment_name": "MotionLab-synthetic-baseline"
     },
-    "run_id": "0d595b44cc2d4cb08c798581c3833225",
+    "run_id": "74b43abbdf2a490182e2f820fe6948aa",
     "experiment_id": "2",
     "registry": {
       "status": "registered",
       "name": "motionlab-gesture-classifier",
-      "version": "3",
+      "version": "1",
       "alias": "synthetic_selecionado"
     },
     "hyperparameter_search": {
       "status": "logged",
-      "run_id": "0945ee9a5cea4e65a74b601d5fe65cba",
+      "run_id": "42e1187d9a48433eba085ce9964964e0",
       "experiment_id": "3"
     }
   },
   "source_sha256": {
     "ml/__init__.py": "48e7d43c9112559d95746c1f92e3528a3597c468f9d42cf829f74a54e06c6ef1",
-    "ml/academic_notebook.py": "0aed3c666c2c23ba1b802c52b6598e6b818ef9c02c7097896495d4ca3513efd0",
+    "ml/academic_notebook.py": "2560b2165ad3254f2620c70345e43d0e77eedeae9e5cb9d95d24473344438bde",
     "ml/classifiers.py": "3fd8a19b63951e55aff45be6953903eb0e9ec3b0781dd59798ede31ec79acf1f",
     "ml/deployment.py": "5af513960c6e365ec85f141fc765eba2b06c3428a39a72d1dd97d43a582562f5",
-    "ml/eda.py": "e05ecc17b280718c3036b278a29d7d5303ec4ac576e122fcf5c5e9005533915c",
+    "ml/eda.py": "2c042689579803c609dbd3927a836ed07fc44b762a9d02df1845e3ee90dede8a",
     "ml/experiment.py": "d93e94f61f3a40cd374f70f6873e4076b137852159180258b2a73b8478ec20f1",
-    "ml/inference_api.py": "6d7b9e8a2451755a3cbcd73771c53b89d257c5132bc11e8763e5e352da273237",
-    "ml/iot_ingestion.py": "6b47a995d564243ef6baa7d76fe048c714847f4dfdb3bf2bb2170486dea8d5ba",
-    "ml/mqtt_ingestion.py": "f35c26958a98f0dde10ef081009d6e4a988d41fe199332a01b2a4f8f75c0c928",
-    "ml/prediction_worker.py": "794f170df39e4c24a33d42314aba093e19f9f4c478d6c85da3e8514033619630",
+    "ml/inference_api.py": "5cb5b18946630ee97762ee8ba40b8ce73dec889021cde3a227e385bf231fe642",
+    "ml/iot_ingestion.py": "0b886a1d56c5939632533ab397c4a9634a9e9179f8ba2f87a412212f5559d2a9",
+    "ml/monitoring.py": "5bfbfd2792a1c0dc20c81214312177efd4a04c58bf040d96bfaf00330184942f",
+    "ml/mqtt_ingestion.py": "33a23d5804cb18dfcb65d69ded1be7aa09d0bdc7e0fbf62a9605bbe7897aa36b",
+    "ml/prediction_worker.py": "d3e8f617422abad35ae60872ee0a9c31aaff06fc457cc143013f185db5a51224",
     "ml/provenance.py": "085d921f7a7a3c28c07285290cccde557bb7a77eec5cb4b67229d0adeeed0cf6",
     "ml/real_pipeline.py": "aa1730f5bf602cb28ef6b14815164d6208feac16d97486ebe9acdf0f2d228891",
     "ml/report_assets.py": "aa850eafc3882a5e45d814f94b4fcb8a3049c664598cc5e98b0b9197f9cd3830",
@@ -699,12 +700,13 @@
     "terminal/renderer/lcd20x4.py": "52147dcf25cd0a4609feeee299e29afed09bb0453ef28136a6c2c940f0846329",
     "terminal/web/__init__.py": "6623699f086617b9b49f06457814b640c275d4061323a008333963f77a1e29d6",
     "terminal/web/__main__.py": "22105e4f36242ffd7827fbe84a2879731bf9ad11a4095776bb473756ca046bd8",
-    "terminal/web/ml_client.py": "7843cf906578113a28456e5d941d8d4d200d743c15f23316257584b237f7dd14",
-    "terminal/web/server.py": "bdc2aeb3505acb02c0d43a4176050af67bb93b0c1ef659771f4c2f98e05bbdd9",
+    "terminal/web/ml_client.py": "ab0237b576e50be501d6a3798fb8dfb49e4460dd5d8bdeeddc46952a774f1a71",
+    "terminal/web/server.py": "1d132b7b40d9af79c16163f28ed2f35cd0ff75efd6bd9c7b5e2269953ce87af3",
     "terminal/web/session.py": "068ccc6d77fd0d80e45e369809d57df8e40158b3598e597308ab2d56ced93468",
     "simulator/__init__.py": "e86717f059c5746befc9fa9f3362492546a82d6dab3dbbb31ee86fa988145652",
     "simulator/esp32_sim_node.py": "96e8b7681263724c79f23867a94259961871a824dca40a8295903c47abc5821c",
     "simulator/gesture_detector_sim.py": "3b937bd9fc4f0384d743157b96abe87b9b722e613a0a7c8765b047224d64457e",
+    "simulator/mqtt_device.py": "e3b95e5932fd56bc6039e48c8e836fba889f751dcf9209c64a7f451627e3c858",
     "simulator/sensors.py": "d88852fe52c674ced87ba30646228daac60b3767af728c69cb0d31d5148f8a9f",
     "pyproject.toml": "a9e8eaa6a65016042047852ccd589810834138f5f1cbe997810ea318cb6a2723",
     "requirements.txt": "10a54d27bdcb3d083602e9d7b49a6bfc224a6de55a83cec9d507a2dde73d5b15",
@@ -721,8 +723,8 @@
       "mlflow-skinny": "3.18.0",
       "paho-mqtt": "2.1.0"
     },
-    "git_head": "fc15ff5267f5f69d7c7948f7fe5f4057031612a8",
-    "git_dirty": true
+    "git_head": "dfcf2d1d4b7f864aebda4ad14e72988c766322dd",
+    "git_dirty": false
   },
   "eda": {
     "scope": "development_only",

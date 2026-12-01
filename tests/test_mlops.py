@@ -263,3 +263,35 @@ def test_tree_tuning_uses_only_grouped_development(experiment):
     for trial in tuning["trials"]:
         for fold in trial["cv"]["models"]["decision_tree"]["folds"]:
             assert not set(split.test_groups) & set(fold["train_groups"] + fold["validation_groups"])
+
+
+def test_report_assets_follow_the_experiment_and_drop_stale_figures(experiment, tmp_path):
+    """Figuras e tabelas do relatório saem do experimento; figuras numeradas de versões antigas são apagadas."""
+    from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
+    from ml.report_assets import build, descriptive_statistics
+    from ml.training.splitter import split_windows_grouped
+    _, out = experiment
+    target = tmp_path / "figuras"
+    target.mkdir()
+    (target / "02_participants.png").write_bytes(b"figura de uma versao anterior do gerador")
+    (target / "foto-da-bancada.png").write_bytes(b"arquivo que nao e do gerador")
+    build(out, target)
+    generated = ["01_classes.png", "02_trace.png", "03_features.png", "04_invalid.png", "05_correlations.png",
+                 "06_ajuste.png", "07_estabilidade.png", "08_matrizes.png", "09_arquitetura.png"]
+    assert sorted(p.name for p in target.glob("*.png")) == generated + ["foto-da-bancada.png"]
+    assert all((target / name).stat().st_size > 5000 for name in generated)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    report = json.loads((out / "evaluation.json").read_text(encoding="utf-8"))
+    tables = json.loads((target / "tabelas.json").read_text(encoding="utf-8"))
+    assert tables["experiment_id"] == manifest["experiment_id"] and tables["dataset_sha256"] == manifest["dataset_sha256"]
+    assert tables["figures"] == generated and set(tables["holdout"]) == set(report["models"])
+    assert tables["git_dirty"] == manifest["environment"]["git_dirty"]
+    assert all("memory_flash_bytes" in model for model in tables["holdout"].values())
+    # Estatísticas descritivas só do desenvolvimento, com desvio-padrão amostral (o mesmo do pandas no notebook).
+    windows = preprocess_records(load_raw_records_from_path(out / "corpus.jsonl"))
+    split = split_windows_grouped(windows, seed=manifest["seed"])
+    column = np.array([w.features for w in split.train + split.val], dtype=float)[:, FEATURE_NAMES.index("d_mean")]
+    stats = descriptive_statistics(out)
+    assert tables["descriptive_statistics_development"] == stats
+    assert stats["d_mean"]["std"] == pytest.approx(column.std(ddof=1)) and stats["d_mean"]["std"] > column.std()
+    assert stats["d_mean"]["median"] == pytest.approx(float(np.median(column)))
