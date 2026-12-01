@@ -136,7 +136,7 @@ A MLP é melhor que todos os outros modelos com significância estatística (Fri
 | MLflow: múltiplos experimentos | Comparação de modelos + experimento de hiperparâmetros (um run por combinação) | idem |
 | Aquisição e MQTT | ESP32 física com TLS e simulador no Compose | [Ensaio de rede](motionlab_bancada_iot_2026-11-12.md) |
 | Persistência | JSONL rotulado e SQLite por amostra, com deduplicação | [`ml/mqtt_ingestion.py`](../ml/mqtt_ingestion.py), [`ml/iot_ingestion.py`](../ml/iot_ingestion.py) |
-| Pipeline Airflow | DAG com 4 tarefas: configuração → preparação → experimento → publicação | [DAG](../ops/mlops/dags/motionlab_experiment.py), [captura](evidencias/am-2026-11-15/airflow.jpg) |
+| Pipeline Airflow | DAG agendado a cada 15 minutos, com 6 tarefas: configuração → ingestão → preparação → há dados novos? → treino → publicação | [DAG](../ops/mlops/dags/motionlab_experiment.py), [captura de 15/11, anterior à tarefa de ingestão](evidencias/am-2026-11-15/airflow.jpg) |
 | Integração e API | A API observa dados novos e gera previsões automaticamente | [`ml/inference_api.py`](../ml/inference_api.py), [captura](evidencias/am-2026-11-15/api-status.jpg) |
 | Dashboard | Motion Intelligence: sinais ao vivo, métricas, previsões e estado dos serviços | [captura](evidencias/am-2026-11-15/dashboard.jpg) |
 | Docker com um comando | `docker compose up --build` na raiz | [Verificação: 14 checks aprovados](evidencias/am-2026-11-15/verify-stack.log) |
@@ -152,7 +152,7 @@ A MLP é melhor que todos os outros modelos com significância estatística (Fri
 
 1. **Hardware (1 min):** mostrar a montagem e o divisor do ECHO; mão se aproximando e o sinal chegando ao dashboard.
 2. **Dashboard (2 min):** Motion Canvas e Air Music respondendo à distância; Motion Control com um gesto disparando uma ação.
-3. **Pipeline (3 min):** `docker compose up --build`; sessão chegando pelo MQTT, DAG com as 4 tarefas concluídas no Airflow.
+3. **Pipeline (3 min):** `docker compose up --build`; sessão chegando pelo MQTT, DAG com as 6 tarefas concluídas no Airflow.
 4. **MLflow (2 min):** os dois experimentos, a comparação dos 7 modelos e um run do Grid Search.
 5. **Inferência (1 min):** `/v1/status` da API e as previsões no Motion Intelligence.
 6. **Resultados (1 min):** tabela do teste externo, matriz de confusão da MLP e o teste estatístico.

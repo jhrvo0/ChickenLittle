@@ -6,14 +6,14 @@ Este documento cruza a especificação de projeto da disciplina com o que o Moti
 
 | O quê | Comando (raiz do repositório) |
 |---|---|
-| Solução completa (broker, ingestão, Airflow, MLflow, API, dashboard) | `docker compose up --build` |
-| Interface do Airflow, opcional | `docker compose --profile console up --build` |
+| Solução completa (broker, dispositivo simulado, ingestão, Airflow, MLflow, API, dashboard) | `docker compose up --build` |
+| Conferir a solução no ar, inclusive com serviços derrubados de propósito | `python ops/mlops/verify_stack.py --faults` |
 | Experimento local completo, sem Docker | `python -m ml.collection --generate-synthetic-corpus --output-dir data/raw/synthetic` e depois `python -m ml.experiment --raw-dir data/raw/synthetic --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --tune --tracking-uri sqlite:///data/experiments/mlflow.db` |
 | Reexecutar os notebooks de EDA e de modelagem | `pip install -r requirements-notebook.txt` e depois `jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda_bootstrap.ipynb` (idem para `02_modelagem_validacao.ipynb`) |
 | Resumo automático de outro experimento, em notebook | `python -m ml.academic_notebook data/experiments/<coorte>/<id>` |
 | Interface do MLflow local | `mlflow ui --backend-store-uri sqlite:///data/experiments/mlflow.db` |
 
-Endereços com Docker: dashboard em <http://127.0.0.1:8767>, API em <http://127.0.0.1:8768>, MLflow em <http://127.0.0.1:5000> e Airflow (perfil `console`) em <http://127.0.0.1:8080>.
+Endereços com Docker: dashboard em <http://127.0.0.1:8767>, API em <http://127.0.0.1:8768>, MLflow em <http://127.0.0.1:5000> e Airflow em <http://127.0.0.1:8080> (sem login).
 
 ## Matriz de requisitos
 
@@ -34,10 +34,11 @@ Endereços com Docker: dashboard em <http://127.0.0.1:8767>, API em <http://127.
 | Comparação estatística dos modelos | Friedman nos folds do LOGO e Wilcoxon pareado contra o melhor, com correção de Holm (`compare_models_statistically`) | Atendido |
 | MLflow: parâmetros, métricas, artefatos, modelo salvo | `ml/tracking.py` | Atendido |
 | MLflow: múltiplos experimentos | `MotionLab-<coorte>` (baseline e comparação, papéis em tags) e `MotionLab-<coorte>-hiperparametros` (busca) | Atendido nesta revisão |
-| Sistema embarcado e MQTT | ESP32 real (`firmware/`) com MQTT/TLS; simulador (`simulator/`, serviço `publisher`) | Atendido |
-| Recepção e persistência | `ml/mqtt_ingestion.py` (JSONL) e `ml/iot_ingestion.py` (SQLite) | Atendido |
-| Pipeline com Airflow | `ops/mlops/dags/motionlab_experiment.py`: configuração → preparação → experimento → publicação | Atendido; no Compose roda em lote (`dags test`) |
-| Modelo integrado ao pipeline e inferências por API | `ml/inference_api.py` observa `data/raw` e gera previsões para dados novos | Atendido |
+| Sistema embarcado e MQTT | ESP32 real (`firmware/`) com MQTT/TLS. No Compose, o serviço `device` (`simulator/mqtt_device.py`) publica uma leitura por mensagem, a cada 70 ms, no mesmo tópico e contrato da placa; o serviço `publisher` envia as sessões rotuladas de demonstração | Atendido; as leituras do Compose são **simuladas** |
+| Recepção e persistência | `ml/mqtt_ingestion.py`: sessões rotuladas em JSONL (`data/raw`) e leituras do dispositivo em SQLite (`ml/iot_ingestion.py`), com confirmação ao broker só depois da gravação | Atendido |
+| Pipeline com Airflow: ingestão, preparação e dados prontos para o treino | `ops/mlops/dags/motionlab_experiment.py`: `ingest` (bootstrap + sessões MQTT em um snapshot identificado pelo hash) → `prepare` (validação, filtro, janelas e atributos em CSV) → `new_data` → `train` → `publish` | Atendido; roda na subida e a cada 15 minutos, e pula o treino quando não há dados novos |
+| Modelo integrado ao pipeline e inferências por API | O DAG treina, registra no MLflow e publica o modelo; `ml/inference_api.py` carrega a publicação, classifica todas as janelas das sessões novas e as leituras do dispositivo, e separa a acurácia das sessões que o modelo não viu no treino | Atendido |
+| Monitoramento em tempo de execução | `GET /v1/monitor` (estado de cada serviço, ritmo da telemetria, inferências, último treino) e `GET /v1/telemetry` (leituras recentes do dispositivo), em `ml/inference_api.py` e `ml/monitoring.py` | Atendido na API; os painéis do dashboard entram na próxima revisão |
 | Dashboard interativo | MotionLab, painel Motion Intelligence: sinais ao vivo, métricas, previsões e estado do serviço | Atendido com aplicação própria (a especificação cita Streamlit/Dash como exemplos) |
 | Docker Compose com execução em um único comando | `docker-compose.yml` na raiz (inclui `ops/mlops/compose.yaml`) | Atendido nesta revisão; ver limites |
 | README com equipe, nome, instruções e Google Sites | `README.md` | Atendido após o merge do branch `docs/ajustes-checkpoint` (link do Google Sites) |

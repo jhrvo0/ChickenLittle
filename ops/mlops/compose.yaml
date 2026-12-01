@@ -1,5 +1,9 @@
 name: motionlab-mlops
 
+# Portas no host (só em 127.0.0.1). Se alguma já estiver em uso, troque por variável de ambiente:
+# MOTIONLAB_MQTT_PORT (1883), MOTIONLAB_MLFLOW_PORT (5000) e MOTIONLAB_AIRFLOW_PORT (8080).
+# Dashboard (8767) e API (8768) são fixas: o navegador e a API conferem esses endereços.
+
 # Uma imagem, um construtor: só `api` tem `build`. Os demais serviços reutilizam a imagem local
 # (`pull_policy: never`); construir a mesma tag em paralelo falha no Docker Desktop
 # (containerd: "image already exists") e tentar baixá-la falha com "pull access denied".
@@ -14,7 +18,7 @@ services:
   mqtt:
     image: eclipse-mosquitto:2.0.22@sha256:81a6193ae693942a3231cd3ac52875b02b7e3a19da671b2fb4b55cc874c5b279
     mem_limit: 64m
-    ports: ["127.0.0.1:1883:1883"]
+    ports: ["127.0.0.1:${MOTIONLAB_MQTT_PORT:-1883}:1883"]
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt-data:/mosquitto/data
@@ -31,8 +35,8 @@ services:
       OPENBLAS_NUM_THREADS: "1"
       MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
       MLFLOW_SERVER_JOB_ENABLE_PERIODIC_TASKS: "false"
-    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--backend-store-uri", "sqlite:////workspace/data/mlflow/tracking.db", "--artifacts-destination", "/workspace/data/mlflow/artifacts", "--allowed-hosts", "mlflow:5000,localhost:5000,127.0.0.1:5000"]
-    ports: ["127.0.0.1:5000:5000"]
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--backend-store-uri", "sqlite:////workspace/data/mlflow/tracking.db", "--artifacts-destination", "/workspace/data/mlflow/artifacts", "--allowed-hosts", "mlflow:5000,localhost:${MOTIONLAB_MLFLOW_PORT:-5000},127.0.0.1:${MOTIONLAB_MLFLOW_PORT:-5000}"]
+    ports: ["127.0.0.1:${MOTIONLAB_MLFLOW_PORT:-5000}:5000"]
     volumes: ["${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data"]
     entrypoint: ["sh", "-c", "mkdir -p /workspace/data/mlflow && exec \"$$@\"", "--"]
     healthcheck:
@@ -43,10 +47,17 @@ services:
   ingest:
     <<: *runtime
     mem_limit: 256m
-    command: ["python", "-m", "ml.mqtt_ingestion", "consume", "--host", "mqtt", "--ready-file", "data/pipeline/ingest.ready"]
+    # Sessões rotuladas viram JSONL em data/raw. As leituras por amostra dos dispositivos vão para
+    # o banco de telemetria, limitado às 200 mil mais recentes (cerca de 4 horas a 70 ms).
+    command: ["python", "-m", "ml.mqtt_ingestion", "consume", "--host", "mqtt", "--ready-file", "data/pipeline/ingest.ready",
+              "--allow-devices", "--iot-db", "data/iot/telemetry.sqlite3", "--iot-max-samples", "200000",
+              "--device-receipts", "summary"]
     restart: on-failure
     depends_on: {mqtt: {condition: service_healthy}}
-    volumes: ["${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data"]
+    volumes: &data-volumes
+      - ${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data
+      # Banco de telemetria em volume do Docker: dois containers o acessam ao mesmo tempo.
+      - iot-data:/workspace/data/iot
     healthcheck:
       test: ["CMD", "python", "-c", "from pathlib import Path; assert Path('data/pipeline/ingest.ready').is_file()"]
       interval: 5s
@@ -57,9 +68,14 @@ services:
     build: {context: ../.., dockerfile: ops/mlops/Dockerfile}
     pull_policy: missing
     mem_limit: 384m
-    command: ["python", "-m", "ml.inference_api", "--host", "0.0.0.0", "--deployment", "data/pipeline/deployment.json", "--watch-raw-root", "data/raw", "--predictions", "data/pipeline/predictions.json"]
+    command: ["python", "-m", "ml.inference_api", "--host", "0.0.0.0", "--deployment", "data/pipeline/deployment.json",
+              "--watch-raw-root", "data/raw", "--watch-iot-db", "data/iot/telemetry.sqlite3",
+              "--predictions", "data/pipeline/predictions.json",
+              "--monitor-service", "mqtt=tcp://mqtt:1883", "--monitor-service", "mlflow=http://mlflow:5000/health",
+              "--monitor-service", "airflow=http://airflow-ui:8080/api/v2/monitor/health",
+              "--monitor-service", "dashboard=tcp://dashboard:8767"]
     ports: ["127.0.0.1:8768:8768"]
-    volumes: ["${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data"]
+    volumes: *data-volumes
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8768/health', timeout=2)"]
       interval: 5s
@@ -81,6 +97,14 @@ services:
     <<: *runtime
     mem_limit: 256m
     command: ["python", "-m", "ml.mqtt_ingestion", "publish-demo", "--host", "mqtt"]
+    depends_on: {ingest: {condition: service_healthy}}
+  device:
+    <<: *runtime
+    mem_limit: 128m
+    # Sistema embarcado simulado: uma leitura por mensagem, a cada 70 ms, no tópico e no contrato
+    # da ESP32 (motionlab/v1/devices/<id>/samples), sem parar.
+    command: ["python", "-m", "simulator.mqtt_device", "--host", "mqtt"]
+    restart: on-failure
     depends_on: {ingest: {condition: service_healthy}}
   airflow-init:
     image: motionlab-airflow:phase-c
@@ -110,7 +134,8 @@ services:
     cpus: 1.0
     # Comando escrito aqui, e não num script .sh montado: num clone feito no Windows o Git grava
     # CRLF, e o bash do container recusa o script ("pipefail: invalid option name").
-    # Tasks reais no runtime do Airflow, sem manter scheduler e interface na memória.
+    # Primeira execução do DAG, logo na subida, para a API ter um modelo o quanto antes. Depois
+    # dela o serviço airflow-ui mantém o agendador e a interface.
     command:
       - bash
       - -c
@@ -125,6 +150,12 @@ services:
       AIRFLOW__CORE__PARALLELISM: "1"
       AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"
       AIRFLOW__CORE__DAGS_FOLDER: /workspace/ops/mlops/dags
+      # O DAG nasce ativo e roda a cada 15 minutos; sem dados novos, para depois da preparação.
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      MOTIONLAB_DAG_SCHEDULE: "${MOTIONLAB_DAG_SCHEDULE:-*/15 * * * *}"
+      MOTIONLAB_BOOTSTRAP_DIR: /workspace/bootstrap
+      # Interface publicada só em 127.0.0.1: dispensa login e senha na demonstração local.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
       PYTHONPATH: /workspace
       MLFLOW_TRACKING_URI: http://mlflow:5000
       OMP_NUM_THREADS: "1"
@@ -138,6 +169,7 @@ services:
       - ../../requirements.txt:/workspace/requirements.txt:ro
       - ../../requirements-mlops.lock:/workspace/requirements-mlops.lock:ro
       - ../../pyproject.toml:/workspace/pyproject.toml:ro
+      - ../../data/bootstrap:/workspace/bootstrap:ro
       - ${MOTIONLAB_DATA_DIR:-../../data/experiments/phase-c/stack}:/workspace/data
       - airflow-home:/opt/airflow/runtime
     depends_on:
@@ -145,16 +177,25 @@ services:
       publisher: {condition: service_completed_successfully}
       mlflow: {condition: service_healthy}
   airflow-ui:
-    profiles: ["console"]
+    # Agendador, processador de DAGs e interface web (http://127.0.0.1:8080), sempre ativos.
     image: motionlab-airflow:phase-c
     pull_policy: never
+    init: true
     mem_limit: 1800m
     cpus: 1.0
     command: standalone
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["127.0.0.1:${MOTIONLAB_AIRFLOW_PORT:-8080}:8080"]
     environment: *airflow-env
     volumes: *airflow-volumes
+    restart: on-failure
     depends_on: {airflow: {condition: service_completed_successfully}}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v2/monitor/health', timeout=4)"]
+      interval: 10s
+      timeout: 6s
+      retries: 30
+      start_period: 40s
 volumes:
   mqtt-data:
   airflow-home:
+  iot-data:

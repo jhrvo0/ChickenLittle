@@ -137,13 +137,20 @@ def test_root_compose_runs_whole_stack_with_one_command():
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "docker compose up --build" in text and "- ops/mlops/compose.yaml" in text
     stack = (ROOT / "ops/mlops/compose.yaml").read_text(encoding="utf-8")
-    for service in ("mqtt:", "ingest:", "mlflow:", "airflow:", "api:", "dashboard:", "publisher:"):
+    for service in ("mqtt:", "ingest:", "mlflow:", "airflow:", "airflow-ui:", "api:", "dashboard:", "publisher:", "device:"):
         assert f"\n  {service}" in stack, service
+    # Agendador e interface do Airflow sobem com o resto: nenhum serviço fica atrás de um perfil opcional.
+    assert "profiles:" not in stack
+    # Portas que costumam estar ocupadas podem ser trocadas por variável de ambiente; o padrão não muda.
+    for variable, port in (("MOTIONLAB_MQTT_PORT", 1883), ("MOTIONLAB_MLFLOW_PORT", 5000), ("MOTIONLAB_AIRFLOW_PORT", 8080)):
+        assert f'"127.0.0.1:${{{variable}:-{port}}}:{port}"' in stack
+    assert '"127.0.0.1:8767:8767"' in stack and '"127.0.0.1:8768:8768"' in stack
 
 
 def test_airflow_dag_runs_extended_comparison_and_search():
     dag = (ROOT / "ops/mlops/dags/motionlab_experiment.py").read_text(encoding="utf-8")
     assert 'search="grid"' in dag and "include_extended_candidates=True" in dag and "leave_one_out=True" in dag
+    assert "include_learned_baseline=True" in dag
 
 
 def test_cv_uses_stratified_group_kfold_when_classes_span_enough_groups(development):

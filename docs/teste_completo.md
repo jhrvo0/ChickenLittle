@@ -145,13 +145,8 @@ Um único comando constrói as duas imagens do projeto e sobe tudo:
 docker compose up --build -d
 ```
 
-A interface do Airflow é opcional:
-
-```bash
-docker compose --profile console up -d --no-deps airflow-ui
-```
-
-O DAG leva de 2 a 3 minutos (busca de hiperparâmetros, treino e registro no MLflow). Depois disso, conferir:
+A primeira execução do DAG leva de 3 a 5 minutos (ingestão, preparação, busca de hiperparâmetros,
+treino e registro no MLflow). Depois disso, conferir:
 ```bash
 docker compose ps -a
 ```
@@ -160,10 +155,13 @@ docker compose ps -a
 
 | Serviço | Estado |
 |---|---|
-| `mqtt`, `ingest`, `mlflow`, `api`, `dashboard` | `Up ... (healthy)` |
+| `mqtt`, `ingest`, `mlflow`, `api`, `dashboard`, `airflow-ui` | `Up ... (healthy)` |
+| `device` | `Up` (dispositivo simulado: publica uma leitura a cada 70 ms, sem parar) |
 | `publisher`, `airflow` | `Exited (0)` (rodam uma vez e terminam; é o comportamento correto) |
 | `airflow-init` | `Exited (0)` |
-| `airflow-ui` | `Up` |
+
+O `airflow-ui` só sobe depois que a primeira execução do DAG termina. A partir daí o agendador
+repete o DAG a cada 15 minutos; sem dados novos, ele para depois da preparação.
 
 Se algum serviço não estiver assim: `docker compose logs <serviço>`.
 
@@ -175,8 +173,10 @@ Se algum serviço não estiver assim: `docker compose logs <serviço>`.
 python ops/mlops/verify_stack.py --faults
 ```
 
-**Esperado:** 15 checks com `"status": "passed"` e o status final `passed`. O teste derruba e
-reinicia serviços de propósito (tolerância a falhas); é normal ver containers reiniciando.
+**Esperado:** 20 checks com `"status": "passed"` e o status final `passed`. O teste confere o
+modelo publicado pelo Airflow, os experimentos no MLflow, a inferência por HTTP, as leituras do
+dispositivo simulado chegando à API e o monitoramento dos serviços. Depois derruba e reinicia
+serviços de propósito (tolerância a falhas); é normal ver containers reiniciando.
 
 No Windows o script usa o Docker Desktop quando o comando `docker` existe. Para a bancada com
 Docker dentro do WSL, passe `--docker wsl --compose-file /mnt/<caminho>/docker-compose.yml`.
@@ -191,19 +191,12 @@ Use sempre `127.0.0.1`, **nunca `localhost`** (o dashboard recusa `localhost` po
 |---|---|
 | http://127.0.0.1:8767/ | O dashboard abre (modo DEMO). Em **Motion Intelligence**, os sinais se mexem |
 | http://127.0.0.1:5000/ | MLflow: experimentos `MotionLab-demo` e `MotionLab-demo-hiperparametros`, com runs |
-| http://127.0.0.1:8080/ | Airflow: login `admin`; o DAG `motionlab_experiment` tem as 4 tarefas em verde |
+| http://127.0.0.1:8080/ | Airflow, sem login: o DAG `motionlab_experiment` está ativo, com agenda de 15 minutos. Na execução que treinou, as 6 tarefas (`configuration`, `ingest`, `prepare`, `new_data`, `train`, `publish`) ficam em verde; nas execuções sem dados novos, `train` e `publish` aparecem como puladas |
 | http://127.0.0.1:8768/v1/status | API: JSON com o modelo publicado e o hash |
+| http://127.0.0.1:8768/v1/monitor | Monitoramento: estado de cada serviço, leituras por segundo do dispositivo, inferências e último treino |
+| http://127.0.0.1:8768/v1/telemetry | Leituras mais recentes do dispositivo simulado; atualize a página e os valores mudam |
 
-Senha do `admin` do Airflow:
-
-macOS/Linux:
-```bash
-docker compose logs airflow-ui | grep -i password
-```
-Windows:
-```powershell
-docker compose logs airflow-ui | Select-String -Pattern password
-```
+A interface do Airflow dispensa senha porque só é publicada em `127.0.0.1`.
 
 > **macOS:** se o MLflow (porta 5000) não abrir, desligue o Receptor AirPlay em Ajustes do Sistema →
 > Geral → AirDrop e Handoff.
@@ -223,6 +216,10 @@ docker compose logs --tail 20 ingest
 **Esperado:** nos logs, as sessões recebidas, validadas e gravadas, com recibo. Em seguida, no
 dashboard http://127.0.0.1:8767/ → **Motion Intelligence → Inferências**, essas sessões aparecem
 com a previsão feita pela API, sem ninguém chamar a API manualmente.
+
+Na próxima execução agendada do DAG (até 15 minutos), a ingestão encontra as sessões novas, gera
+outro snapshot e o modelo é treinado e publicado de novo. Para não esperar, dispare o DAG pela
+interface do Airflow (botão **Trigger**).
 
 ---
 
@@ -247,7 +244,7 @@ qualquer outro programa que use a porta serial.
 ## 9. Desligar sem apagar dados
 
 ```bash
-docker compose --profile console down
+docker compose down
 ```
 Nunca use `-v` (apaga os volumes). No terminal do dashboard do passo 8: `Ctrl+C`.
 
@@ -263,7 +260,8 @@ Nunca use `-v` (apaga os volumes). No terminal do dashboard do passo 8: `Ctrl+C`
 | `airflow` em `Exited (2)` com `pipefail: invalid option name` | Clone antigo feito no Windows, com script em CRLF. Atualize o repositório: o comando agora fica no próprio Compose |
 | `airflow` em `Exited (1)` com `Permission denied: '/workspace/data/pipeline/snapshots'` | Versão antiga da stack no Windows ou no Linux. Atualize o repositório e suba de novo: o `airflow-init` ajusta as permissões das pastas |
 | `input/output error` em `/var/lib/desktop-containerd/...` ou build parado sem progresso | Disco cheio. Libere 30 GB ou mais, depois Docker Desktop → Troubleshoot → **Clean / Purge data** e refaça o passo 4 |
+| `Bind for 127.0.0.1:8080 failed: port is already allocated` (ou 5000, ou 1883) | Outro programa usa a porta. Escolha outra com `MOTIONLAB_AIRFLOW_PORT`, `MOTIONLAB_MLFLOW_PORT` ou `MOTIONLAB_MQTT_PORT`. macOS/Linux: `MOTIONLAB_AIRFLOW_PORT=8081 docker compose up -d`. Windows: `$env:MOTIONLAB_AIRFLOW_PORT=8081; docker compose up -d`. No verificador, informe o endereço novo: `--airflow http://127.0.0.1:8081` (ou `--mlflow`, `--mqtt-port`) |
 | Página "Use o endereço local informado" | Abriu por `localhost`; troque por `127.0.0.1` |
-| MLflow não abre no Mac | Receptor AirPlay ocupando a porta 5000 (ver passo 6) |
+| MLflow não abre no Mac | Receptor AirPlay ocupando a porta 5000 (ver passo 6), ou suba com `MOTIONLAB_MLFLOW_PORT=5001` e abra http://127.0.0.1:5001/ |
 | `airflow` em `Exited (1)` | `docker compose logs airflow`; em geral falta memória para o Docker (Settings → Resources) |
 | Paridade C++ falhou ou não rodou | Falta compilador C; rode o experimento sem `--verify-cpp` |

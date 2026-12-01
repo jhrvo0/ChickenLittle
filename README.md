@@ -80,13 +80,13 @@ Abra [http://127.0.0.1:8767/](http://127.0.0.1:8767/) e escolha DEMO. Para usar 
 
 ## Execução completa com Docker
 
-Um único comando, na raiz do repositório, sobe broker MQTT, simulador do sistema embarcado, ingestão, Airflow, MLflow, API de inferência e dashboard:
+Um único comando, na raiz do repositório, sobe broker MQTT, sistema embarcado simulado, ingestão, Airflow, MLflow, API de inferência e dashboard:
 
 ```powershell
 docker compose up --build
 ```
 
-Dashboard em [127.0.0.1:8767](http://127.0.0.1:8767/), API em [127.0.0.1:8768](http://127.0.0.1:8768/health) e MLflow em [127.0.0.1:5000](http://127.0.0.1:5000/). A interface do Airflow é opcional: `docker compose --profile console up --build`. A correspondência entre a especificação de Aprendizado de Máquina e o repositório está em [docs/aprendizado_maquina.md](docs/aprendizado_maquina.md).
+Dashboard em [127.0.0.1:8767](http://127.0.0.1:8767/), API em [127.0.0.1:8768](http://127.0.0.1:8768/health), MLflow em [127.0.0.1:5000](http://127.0.0.1:5000/) e Airflow em [127.0.0.1:8080](http://127.0.0.1:8080/), sem login. O dispositivo simulado publica uma leitura a cada 70 ms por MQTT, sem parar. O DAG `motionlab_experiment` roda na subida e depois a cada 15 minutos: ingere o dataset bootstrap e as sessões recebidas por MQTT, prepara os dados e, quando há dados novos, treina, registra no MLflow e publica o modelo para a API. A correspondência entre a especificação de Aprendizado de Máquina e o repositório está em [docs/aprendizado_maquina.md](docs/aprendizado_maquina.md).
 
 ## Treinamento e avaliação
 

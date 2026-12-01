@@ -4,14 +4,16 @@
 #
 # Serviços (definidos em ops/mlops/compose.yaml):
 #   mqtt        broker Mosquitto (127.0.0.1:1883)
-#   publisher   sistema embarcado simulado: publica sessões rotuladas por MQTT
-#   ingest      consumidor MQTT → JSONL em data/raw (persistência do pipeline)
-#   airflow     DAG motionlab_experiment: ingestão → preparação → treino/validação → MLflow → publicação
-#   mlflow      rastreamento de experimentos (http://127.0.0.1:5000)
-#   api         API de inferência; observa data/raw e gera previsões para dados novos (http://127.0.0.1:8768)
+#   device      sistema embarcado simulado: uma leitura por mensagem MQTT, a cada 70 ms, sem parar
+#   publisher   publica por MQTT as sessões rotuladas de demonstração e termina
+#   ingest      consumidor MQTT: sessões rotuladas → JSONL em data/raw; leituras do dispositivo → banco de telemetria
+#   airflow     primeira execução do DAG motionlab_experiment, logo na subida, e termina
+#   airflow-ui  agendador e interface do Airflow (http://127.0.0.1:8080): o DAG roda a cada 15 minutos
+#   mlflow      rastreamento de experimentos e registro de modelos (http://127.0.0.1:5000)
+#   api         API de inferência: classifica os dados novos e monitora a stack (http://127.0.0.1:8768)
 #   dashboard   MotionLab, com o painel Motion Intelligence (http://127.0.0.1:8767)
 #
-# A interface web do Airflow é opcional: docker compose --profile console up --build
+# DAG: ingestão → preparação → há dados novos? → treino/validação com MLflow → publicação do modelo.
 # Os dados ficam em data/experiments/phase-c/stack (ou em MOTIONLAB_DATA_DIR).
 # Requer Docker Compose 2.20 ou superior (diretiva include).
 include:
