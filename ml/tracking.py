@@ -38,6 +38,10 @@ def _log_candidate(mlflow, name, bundle, role, tags, manifest, report, run_dir):
         mlflow.log_metric("test_neutral_support", metrics.get("neutral_support", 0))
         if far_status == "evaluated":
             mlflow.log_metric("test_neutral_far", metrics["false_activation_rate_neutral"])
+        # IC 95% do F1 de teste (bootstrap por bloco); relatórios antigos não têm o campo.
+        ci = metrics.get("test_f1_macro_ci95")
+        if ci:
+            mlflow.log_metrics({"test_f1_ci_low": ci[0], "test_f1_ci_high": ci[1]})
         for method, validation in manifest["validation"].items():
             cv = validation.get("models", {}).get(name, {})
             if cv.get("f1_macro_mean") is not None:

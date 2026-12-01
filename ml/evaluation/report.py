@@ -7,7 +7,14 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
+import numpy as np
+
 from ml.evaluation.metrics import (
+    BOOTSTRAP_CI_BLOCK,
+    BOOTSTRAP_CI_METHOD,
+    bootstrap_f1_ci,
+    bootstrap_f1_difference_ci,
+    contiguous_label_blocks,
     evaluate_classification_metrics,
     evaluate_event_level,
 )
@@ -15,13 +22,84 @@ from ml.schemas import CORE_GESTURE_CLASSES, StabilizerConfig, WindowSample
 from ml.training.splitter import windows_to_xy
 from ml.training.trainer import TrainedBundle, select_best_embeddable_bundle
 
+# Baseline da comparação com o selecionado: o aprendido quando existe; senão, as regras.
+BASELINE_PREFERENCE: tuple[str, ...] = ("logistic_regression_baseline", "rule_baseline")
+
+
+def _scored_test_windows(test_windows: Sequence[WindowSample], class_names: Sequence[str]) -> list[WindowSample]:
+    """As janelas que `windows_to_xy` mantém, na mesma ordem: os blocos casam posição a posição com `y`."""
+    known = set(class_names)
+    return [w for w in test_windows if w.label in known]
+
+
+def _selected_vs_baseline(
+    best_name: str,
+    bundles: dict[str, TrainedBundle],
+    predictions: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, tuple[str, ...]]],
+    n_resamples: int,
+    seed: int,
+    n_test_participants: int,
+) -> dict[str, Any]:
+    """Diferença pareada de F1-macro no teste (selecionado − baseline), descritiva, com IC 95% por bloco."""
+    baseline = next((n for n in BASELINE_PREFERENCE if n in bundles), None)
+    result: dict[str, Any] = {
+        "selected_model": best_name,
+        "baseline_model": baseline,
+        "metric": "test_f1_macro",
+        "difference": "selected_minus_baseline",
+    }
+    if baseline is None:
+        return {**result, "status": "no_baseline",
+                "reason": "Nenhum baseline (logistic_regression_baseline ou rule_baseline) nesta execução; diferença não estimada."}
+    if baseline == best_name:
+        return {**result, "status": "selected_is_baseline",
+                "reason": "O modelo selecionado é o próprio baseline; não há diferença a estimar."}
+    if best_name not in predictions:
+        return {**result, "status": "selected_not_evaluated",
+                "reason": "O modelo selecionado não está entre os avaliados no teste."}
+    y_sel, pred_sel, blocks, classes_sel = predictions[best_name]
+    _, pred_base, _, classes_base = predictions[baseline]
+    if classes_sel != classes_base:
+        return {**result, "status": "class_names_mismatch",
+                "reason": "Selecionado e baseline usam classes diferentes; o teste pareado exige o mesmo y."}
+    if len(y_sel) == 0:
+        return {**result, "status": "pending_no_test_windows",
+                "reason": "Nenhuma janela de teste das classes do modelo."}
+    diff = bootstrap_f1_difference_ci(y_sel, pred_sel, pred_base, blocks, n_resamples=n_resamples, seed=seed,
+                                      alpha=0.05, n_classes=len(classes_sel))
+    return {
+        **result,
+        "status": "evaluated",
+        "point": round(diff["point"], 4),
+        "mean": round(diff["mean"], 4),
+        "ci95": [round(diff["ci"][0], 4), round(diff["ci"][1], 4)],
+        "ci_method": diff["method"],
+        "ci_block": BOOTSTRAP_CI_BLOCK,
+        "n_resamples": diff["n_resamples"],
+        "ci_n_blocks": diff["n_blocks"],
+        "ci_seed": seed,
+        "caveat": (
+            "Descritivo: o teste não participa da escolha do modelo. Com "
+            f"{n_test_participants} participante(s) no teste, o intervalo mede a variação entre episódios "
+            "desses participantes e não a variação entre pessoas; é otimista."
+        ),
+    }
+
 
 def generate_evaluation_report(
     bundles: dict[str, TrainedBundle],
     test_windows: Sequence[WindowSample],
     stabilizer_config: StabilizerConfig | None = None,
+    bootstrap_resamples: int = 2000,
+    bootstrap_seed: int | None = None,
 ) -> dict[str, Any]:
-    """Gera um dicionário completo de avaliação estatística, latência, footprint e eventos."""
+    """Gera um dicionário completo de avaliação estatística, latência, footprint e eventos.
+
+    O F1-macro de teste de cada modelo recebe um IC 95% por bootstrap de blocos (trechos contínuos
+    de mesmo rótulo na sessão, ver `bootstrap_f1_ci`), e o topo do relatório traz a diferença
+    pareada selecionado − baseline. `bootstrap_seed=None` usa a seed do experimento
+    (`TrainingConfig.seed`). Os intervalos são descritivos: o teste não participa de nenhuma escolha.
+    """
     now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
     if not bundles or not test_windows:
         raise ValueError("Avaliação requer modelos e janelas de teste; sem dados, o estado é pendente.")
@@ -54,7 +132,9 @@ def generate_evaluation_report(
     test_participants = sorted({w.participant_id for w in test_windows})
     test_sessions = sorted({w.session_id for w in test_windows})
 
+    ci_seed = int(bootstrap_seed if bootstrap_seed is not None else getattr(first_bundle.training_config, "seed", 42))
     models_report: dict[str, Any] = {}
+    predictions: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, tuple[str, ...]]] = {}
 
     for name, bundle in bundles.items():
         X_test, y_test = windows_to_xy(test_windows, class_names=bundle.class_names)
@@ -71,10 +151,27 @@ def generate_evaluation_report(
             stabilizer_config=stabilizer_config,
         )
 
+        # IC 95% do F1-macro de teste por bootstrap de blocos, sobre a mesma sequência de `y_test`.
+        blocks = contiguous_label_blocks(_scored_test_windows(test_windows, bundle.class_names))
+        assert len(blocks) == len(y_test), "Blocos desalinhados de y_test."
+        y_pred = np.asarray(bundle.estimator.predict(X_test)) if len(y_test) else np.zeros(0, dtype=np.int64)
+        predictions[name] = (y_test, y_pred, blocks, tuple(bundle.class_names))
+        ci95: list[float] | None = None
+        ci_fields: dict[str, Any] = {"ci_method": BOOTSTRAP_CI_METHOD, "ci_block": BOOTSTRAP_CI_BLOCK,
+                                     "n_resamples": bootstrap_resamples, "ci_n_blocks": 0, "ci_seed": ci_seed,
+                                     "ci_status": "pending_no_test_windows"}
+        if len(y_test):
+            ci = bootstrap_f1_ci(y_test, y_pred, blocks, n_resamples=bootstrap_resamples, seed=ci_seed,
+                                 alpha=0.05, n_classes=len(bundle.class_names))
+            ci95 = [round(ci["ci"][0], 4), round(ci["ci"][1], 4)]
+            ci_fields.update(ci_n_blocks=ci["n_blocks"], ci_status="evaluated")
+
         models_report[name] = {
             "model_name": name,
             "val_f1_macro": round(float(bundle.val_f1_macro), 4),
             "test_f1_macro": cls_metrics["f1_macro"],
+            "test_f1_macro_ci95": ci95,
+            **ci_fields,
             "accuracy": cls_metrics["accuracy"],
             "false_activation_rate_neutral": cls_metrics["false_activation_rate_neutral"],
             "neutral_support": cls_metrics.get("neutral_support", 0),
@@ -97,6 +194,8 @@ def generate_evaluation_report(
         "O teste não determina a escolha. Custos embarcados são estimados; latência é medida no notebook. "
         "Generalização física e custo na ESP32 precisam de validação independente."
     )
+    selected_vs_baseline = _selected_vs_baseline(best_name, bundles, predictions, bootstrap_resamples, ci_seed,
+                                                 len(test_participants))
 
     return {
         "generated_at_iso": now_iso,
@@ -114,6 +213,7 @@ def generate_evaluation_report(
         },
         "recommended_model": best_name,
         "recommendation_reason": recommendation_reason,
+        "selected_vs_baseline_test_diff": selected_vs_baseline,
         "models": models_report,
     }
 
@@ -177,12 +277,25 @@ def format_evaluation_markdown(report: dict[str, Any]) -> str:
     lines.append(f"> [!TIP]")
     lines.append(f"> **Modelo Selecionado**: `{rec_model}`\n>")
     lines.append(f"> {report.get('recommendation_reason', '')}\n")
+    diff = report.get("selected_vs_baseline_test_diff")
+    if diff and diff.get("status") == "evaluated":
+        lines.append(
+            f"- **Selecionado − baseline (`{diff.get('baseline_model')}`), F1-macro de teste**: `{diff['point']:+.4f}` "
+            f"(IC 95% `[{diff['ci95'][0]:+.4f}, {diff['ci95'][1]:+.4f}]`, bootstrap pareado por bloco, "
+            f"{diff.get('n_resamples')} reamostragens). {diff.get('caveat', '')}\n"
+        )
+    elif diff:
+        lines.append(f"- **Selecionado − baseline**: não estimado (`{diff.get('status')}`). {diff.get('reason', '')}\n")
+
+    def ci_text(m):
+        ci = m.get("test_f1_macro_ci95")
+        return f" (IC 95% `[{ci[0]:.4f}, {ci[1]:.4f}]`, bootstrap por bloco)" if ci else ""
 
     # Detalhamento de cada modelo
     lines.append("## 4. Análise Detalhada por Modelo\n")
     for name, m in models.items():
         lines.append(f"### Modelo: `{name}`\n")
-        lines.append(f"- **F1-Macro (Teste)**: `{m.get('test_f1_macro', 0.0):.4f}` | **Acurácia**: `{m.get('accuracy', 0.0):.4f}`")
+        lines.append(f"- **F1-Macro (Teste)**: `{m.get('test_f1_macro', 0.0):.4f}`{ci_text(m)} | **Acurácia**: `{m.get('accuracy', 0.0):.4f}`")
         lines.append(f"- **Taxa de Falsa Ativação (FAR Neutro)**: `{far_text(m)}`")
         lines.append(f"- **Latência**: Média `{m.get('latency_mean_ms', 0.0):.3f} ms` | P95 `{m.get('latency_p95_ms', 0.0):.3f} ms`\n")
 

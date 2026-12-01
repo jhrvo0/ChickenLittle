@@ -264,10 +264,12 @@ def build(run_dir, output):
                                                  for n, m in validation[method].get("models", {}).items()}}
                              for method in ("group_kfold", "leave_one_group_out") if validation[method].get("models")},
         "holdout": {n: {"f1_macro": m["test_f1_macro"], "accuracy": m["accuracy"],
+                        "f1_macro_ci95": m.get("test_f1_macro_ci95"),
                         "far_neutral": m.get("false_activation_rate_neutral"),
                         "memory_flash_bytes": (m.get("memory") or {}).get("estimated_esp32_flash_bytes"),
                         "per_class": m["per_class"], "confusion_matrix": m["confusion_matrix"]}
                     for n, m in report["models"].items()},
+        "selected_vs_baseline_test_diff": report.get("selected_vs_baseline_test_diff"),
         "model_comparison": manifest.get("model_comparison"),
         "selected_model": manifest["selected_model"], "export": manifest.get("export"),
         "figures": sorted(produced),
