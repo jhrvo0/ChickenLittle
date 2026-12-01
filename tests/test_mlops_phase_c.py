@@ -204,3 +204,55 @@ def test_dashboard_proxy_bounds_slow_service_lookup(monkeypatch):
         assert client.request("status") == (200, {"status": "ready"})
     finally:
         client.close()
+
+
+def test_every_window_is_classified_and_training_sessions_are_flagged(experiment, tmp_path):
+    from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
+    root, run = experiment
+    service = InferenceService(run / "models/best_model.joblib", predictions=tmp_path / "predictions.json")
+    service.raw_root = tmp_path / "raw"
+    seen_session = service.bundle.development_sessions[0]
+    seen_rows = [r for r in load_raw_records_from_path(root / "raw") if r.session_id == seen_session]
+    new_rows = generate_synthetic_session("new_simulated_participant", "new_session", 900)
+    for cohort, rows in (("synthetic", seen_rows), ("demo", new_rows)):
+        persist_session({"schema_version": 1, "cohort": cohort, "records": [r.to_dict() for r in rows]}, tmp_path / "raw")
+    PredictionWorker(service, tmp_path / "raw", tmp_path / "predictions.json").tick()
+    items = {p["session_id"]: p for p in service.predictions()["items"]}
+    seen, new = items[seen_session], items["new_session"]
+    # Sessão usada no treino ou na validação do modelo fica marcada: a acurácia nela é otimista.
+    assert seen["seen_in_training"] is True and new["seen_in_training"] is False
+    assert new["participant_id"] == "new_simulated_participant"
+    timeline = new["timeline"]
+    assert len(timeline["t_ms"]) == len(timeline["predicted"]) == len(timeline["expected"]) == len(timeline["confidence"]) == new["windows"]
+    assert timeline["t_ms"] == sorted(timeline["t_ms"]) and timeline["t_ms"][-1] == new["window_end_ts_ms"]
+    assert set(timeline["predicted"]) <= set(range(4)) and all(0 <= c <= 1 for c in timeline["confidence"])
+    assert new["class_names"] == list(service.bundle.class_names)
+    assert sum(new["predicted_counts"].values()) == new["windows"]
+    # Os campos de topo continuam descrevendo a última janela da sessão.
+    assert new["label"] == new["class_names"][timeline["predicted"][-1]]
+    # A acurácia conta só as janelas com rótulo dominante, as mesmas que o treino e a avaliação usam.
+    kept = preprocess_records(new_rows, service.bundle.preprocessing_config)
+    assert new["evaluated_windows"] == len(kept) < new["windows"]
+    assert 0 <= new["window_accuracy"] <= 1 and 0 <= new["window_f1_macro"] <= 1
+    # O monitor separa a medida nas sessões novas da medida que inclui sessões já vistas.
+    inference = service.monitor_summary()["inference"]
+    assert inference["sessions_predicted"] == 2 and inference["unseen_sessions"] == 1
+    assert inference["unseen_windows"] == new["evaluated_windows"]
+    assert inference["unseen_window_accuracy"] == new["window_accuracy"]
+    assert inference["evaluated_windows"] == new["evaluated_windows"] + seen["evaluated_windows"]
+
+
+def test_monitor_reports_publication_and_last_training(experiment, tmp_path):
+    root, run = experiment
+    pointer = tmp_path / "pipeline/deployment.json"
+    pointer.parent.mkdir()
+    service = InferenceService(experiments_root=root / "runs", deployment=pointer)
+    pending = service.monitor_summary()
+    assert pending["model"]["status"] == "pending" and pending["pipeline"] == {"published_at_iso": None, "last_trained": None}
+    spec = publish_experiment(run, pointer, root / "runs")
+    marker = {"dataset_sha256": spec["dataset_sha256"], "cohort": "synthetic", "experiment_id": spec["experiment_id"]}
+    (pointer.parent / "last_trained.json").write_text(json.dumps(marker), encoding="utf-8")
+    summary = service.monitor_summary()
+    assert summary["pipeline"]["published_at_iso"] and summary["pipeline"]["last_trained"] == marker
+    assert summary["model"]["model_sha256"] == spec["model_sha256"] and summary["model"]["deployment_status"] == "published"
+    assert summary["model"]["training_cohort"] == "synthetic"

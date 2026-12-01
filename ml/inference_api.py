@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -9,7 +10,9 @@ import math
 import pickle
 from pathlib import Path
 import re
+import sqlite3
 from threading import RLock
+import time
 
 import numpy as np
 
@@ -76,6 +79,11 @@ class InferenceService:
         self.training_cohort = None
         self.predictions_path = Path(predictions) if predictions else None
         self.ui_origins = tuple(ui_origins) if ui_origins is not None else ("http://127.0.0.1:8767", "http://localhost:8767")
+        # Fontes do monitoramento em tempo de execução; definidas por main() quando a API observa dados.
+        self.raw_root = None      # sessões rotuladas persistidas pelo consumidor MQTT
+        self.iot_db = None        # telemetria por amostra dos dispositivos
+        self.monitor = None       # sondas dos outros serviços da stack
+        self._started = time.monotonic()
 
     def status(self):
         with self.lock:
@@ -130,6 +138,86 @@ class InferenceService:
             return pending
         except (OSError, ValueError, KeyError, TypeError):
             return {**pending, "status": "invalid"}
+
+    def telemetry(self, limit=220):
+        """Leituras mais recentes do dispositivo que publicou por último, como chegaram pelo MQTT."""
+        empty = {"schema_version": 1, "status": "pending", "device_id": None, "session_id": None,
+                 "samples": [], "physical_validation": "pending"}
+        if self.iot_db is None or not Path(self.iot_db).is_file():
+            return empty
+        from ml.iot_ingestion import ORIGINS, IotStore
+        try:
+            rows = next(iter(IotStore(self.iot_db).latest_windows(limit=limit, max_sessions=1)), [])
+        except (sqlite3.Error, OSError, ValueError):
+            return {**empty, "status": "invalid"}
+        if not rows:
+            return empty
+        return {"schema_version": 1, "status": "ready", "device_id": rows[-1]["device_id"],
+                "session_id": rows[-1]["session_id"], "input_origin": ORIGINS[rows[-1]["data_origin"]],
+                "data_origin": rows[-1]["data_origin"], "physical_validation": "pending",
+                "samples": [{"sample_idx": r["sample_idx"], "ts_ms": r["ts_ms"],
+                             "distance_cm": r["distance_cm"] if r["valid_ultrasonic"] else None,
+                             "valid_ultrasonic": r["valid_ultrasonic"], "ir_detected": r["ir_detected"]} for r in rows]}
+
+    def monitor_summary(self):
+        """Funcionamento da solução em tempo de execução: serviços, ingestão, inferência e publicação."""
+        now = dt.datetime.now(dt.timezone.utc)
+        status = self.status()
+
+        def modified(path):
+            try:
+                return dt.datetime.fromtimestamp(Path(path).stat().st_mtime, dt.timezone.utc).isoformat()
+            except OSError:
+                return None
+
+        sessions, last_session = {}, None
+        if self.raw_root is not None:
+            for cohort in COHORT_ORIGIN:
+                files = list((Path(self.raw_root) / cohort).glob("*.jsonl"))
+                sessions[cohort] = len(files)
+                stamps = [stamp for stamp in map(modified, files) if stamp]
+                last_session = max([last_session, *stamps], key=lambda s: s or "") if stamps else last_session
+        telemetry = None
+        if self.iot_db is not None and Path(self.iot_db).is_file():
+            from ml.iot_ingestion import IotStore
+            try:
+                telemetry = IotStore(self.iot_db).stats()
+            except (sqlite3.Error, OSError, ValueError):
+                telemetry = {"status": "invalid"}
+        predictions = self.predictions()
+        items = predictions.get("items", [])
+        labelled = [p for p in items if p.get("window_accuracy") is not None]
+
+        def weighted_accuracy(group):
+            total = sum(p["evaluated_windows"] for p in group)
+            return total, (round(sum(p["window_accuracy"] * p["evaluated_windows"] for p in group) / total, 4) if total else None)
+
+        windows, accuracy = weighted_accuracy(labelled)
+        # Sessões que o modelo publicado não viu no treino nem na validação: a medida honesta.
+        unseen = [p for p in labelled if not p.get("seen_in_training")]
+        unseen_windows, unseen_accuracy = weighted_accuracy(unseen)
+        pipeline = {"published_at_iso": modified(self.deployment) if self.deployment else None, "last_trained": None}
+        if self.deployment:
+            try:
+                pipeline["last_trained"] = json.loads(self.deployment.with_name("last_trained.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        services = [{"name": "api", "target": "este serviço", "status": "up", "latency_ms": 0.0,
+                     "detail": "respondendo", "checked_at_iso": now.isoformat(), "since_iso": None}]
+        services += self.monitor.snapshot() if self.monitor else []
+        return {"schema_version": 1, "generated_at_iso": now.isoformat(),
+                "uptime_s": round(time.monotonic() - self._started, 1), "services": services,
+                "model": {key: status[key] for key in ("status", "model_name", "model_sha256", "experiment_id",
+                                                       "deployment_status", "training_cohort")},
+                "ingestion": {"labelled_sessions": sessions, "last_session_at_iso": last_session, "telemetry": telemetry},
+                "inference": {"sessions_predicted": len([p for p in items if p.get("scope") == "last_window_of_session"]),
+                              "live_devices": len([p for p in items if p.get("scope") == "live_iot_unlabelled"]),
+                              "last_prediction_at_iso": max((p.get("generated_at_iso") or "" for p in items), default="") or None,
+                              "evaluated_windows": windows, "window_accuracy": accuracy,
+                              "unseen_sessions": len(unseen), "unseen_windows": unseen_windows,
+                              "unseen_window_accuracy": unseen_accuracy,
+                              "errors": len(predictions.get("errors", []))},
+                "pipeline": pipeline, "physical_validation": "pending"}
 
     def infer(self, payload):
         with self.lock:
@@ -229,6 +317,10 @@ def create_server(service, host="127.0.0.1", port=8768):
                 self.reply(200, evaluation_summary(service.experiments_root))
             elif self.path == "/v1/predictions":
                 self.reply(200, service.predictions())
+            elif self.path == "/v1/telemetry":
+                self.reply(200, service.telemetry())
+            elif self.path == "/v1/monitor":
+                self.reply(200, service.monitor_summary())
             else:
                 self.reply(404, {"error": "not_found"})
 
@@ -261,11 +353,21 @@ def main(argv=None):
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8768)
     parser.add_argument("--ui-origin", action="append", help="Origem adicional permitida para o frontend local.")
+    parser.add_argument("--monitor-service", action="append", default=[], metavar="NOME=URL",
+                        help="Serviço da stack a sondar: nome=http://host:porta/caminho ou nome=tcp://host:porta. Repetível.")
     args = parser.parse_args(argv)
     origins = ["http://127.0.0.1:8767", "http://localhost:8767", *(args.ui_origin or [])]
     if (args.watch_raw_root or args.watch_iot_db) and not args.predictions:
         parser.error("--watch-raw-root/--watch-iot-db exige --predictions")
     service = InferenceService(args.model, args.experiments_root, origins, deployment=args.deployment, predictions=args.predictions)
+    service.raw_root = Path(args.watch_raw_root) if args.watch_raw_root else None
+    service.iot_db = Path(args.watch_iot_db) if args.watch_iot_db else None
+    if args.monitor_service:
+        from ml.monitoring import StackMonitor
+        try:
+            service.monitor = StackMonitor(args.monitor_service).start()
+        except ValueError as exc:
+            parser.error(str(exc))
     server = create_server(service, args.host, args.port)
     worker = None
     if args.watch_raw_root or args.watch_iot_db:
@@ -280,6 +382,8 @@ def main(argv=None):
     finally:
         if worker:
             worker.close()
+        if service.monitor:
+            service.monitor.close()
         server.server_close()
     return 0
 
