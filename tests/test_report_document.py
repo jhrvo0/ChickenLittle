@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 import re
 
@@ -9,6 +10,7 @@ import pytest
 
 from ml import report_document as rd
 from ml.report_assets import LABELS
+from ml.validation import COMPACT_SEARCH_SPACES, FIT_GAP_LIMIT, FIT_TRAIN_FLOOR
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "reports/relatorio_aprendizado_maquina.md"
@@ -160,7 +162,9 @@ def test_report_tables_carry_the_numbers_of_the_experiment(blocks, tables, exper
     search = experiment["hyperparameter_search"]
     words = {"distance": "distância", "uniform": "uniforme"}
 
-    def chosen(value):
+    def shown(value):
+        if value is None:
+            return "sem limite"
         if isinstance(value, list):
             return "×".join(str(v) for v in value)
         if isinstance(value, str):
@@ -171,23 +175,34 @@ def test_report_tables_carry_the_numbers_of_the_experiment(blocks, tables, exper
     assert {KEYS[row[0]] for row in rows} == set(search)
     for row in rows:
         family = search[KEYS[row[0]]]
-        assert re.findall(r"\*\*(.+?)\*\*", row[1]) == [chosen(v) for v in family["best_params"].values()], row[0]
+        listed = [part.split(": ")[1].replace("**", "").split("; ") for part in row[1].split(" · ")]
+        assert listed == [[shown(v) for v in values] for values in family["search_space"].values()], row[0]   # a grade inteira
+        assert re.findall(r"\*\*(.+?)\*\*", row[1]) == [shown(v) for v in family["best_params"].values()], row[0]
         assert row[2:] == [str(family["combinations"]), number(family["best_cv_f1_macro"], 3)], row[0]
+        assert family["combinations"] == math.prod(len(values) for values in family["search_space"].values()), row[0]
     total = sum(family["combinations"] for family in search.values())
     body = " ".join(rd.plain(b["text"]) for b in blocks if b["kind"] == "paragraph")
     assert f"{total} combinações no total" in body
 
     folds, logo = (experiment["cross_validation"][m]["models"] for m in ("group_kfold", "leave_one_group_out"))
-    header, rows = tables[3]
-    assert {KEYS[row[0]] for row in rows} == set(experiment["holdout"])
+    labels = {"balanced": "equilibrado", "underfitting": "subajuste", "overfitting": "sobreajuste"}
+    header, rows = tables[3]                                          # desenvolvimento: treino, validação, ajuste e LOGO
+    assert {KEYS[row[0]] for row in rows} == set(folds) == set(logo)
     for row in rows:
         key = KEYS[row[0]]
-        test = experiment["holdout"][key]
         assert row[1:] == [number(folds[key]["train_f1_macro_mean"], 3),
                            f"{number(folds[key]['f1_macro_mean'], 3)} ± {number(folds[key]['f1_macro_std'], 3)}",
-                           f"{number(logo[key]['f1_macro_mean'], 3)} ± {number(logo[key]['f1_macro_std'], 3)}",
-                           number(test["f1_macro"], 3), number(100 * test["far_neutral"], 1) + "%",
-                           number(test["memory_flash_bytes"] / 1000, 1) + " kB"], row[0]
+                           number(folds[key]["generalization_gap"], 3), labels[folds[key]["fit_diagnosis"]],
+                           f"{number(logo[key]['f1_macro_mean'], 3)} ± {number(logo[key]['f1_macro_std'], 3)}"], row[0]
+
+    header, rows = tables[5]                                          # teste reservado, com o intervalo de confiança
+    assert {KEYS[row[0]] for row in rows} == set(experiment["holdout"])
+    for row in rows:
+        test = experiment["holdout"][KEYS[row[0]]]
+        low, high = test["f1_macro_ci95"]
+        assert low <= test["f1_macro"] <= high, row[0]
+        assert row[1:] == [number(test["f1_macro"], 3), f"{number(low, 3)}–{number(high, 3)}", number(100 * test["accuracy"], 1) + "%",
+                           number(100 * test["far_neutral"], 1) + "%", number(test["memory_flash_bytes"] / 1000, 1) + " kB"], row[0]
 
     comparison = experiment["model_comparison"]
     header, rows = tables[4]
@@ -198,6 +213,40 @@ def test_report_tables_carry_the_numbers_of_the_experiment(blocks, tables, exper
         assert row[1:] == [number(comparison["mean_rank"][pair["model"]], 2), number(pair["mean_f1_difference"], 3),
                            number(pair["p_value"], 3), number(pair["p_value_holm"], 3), "sim" if pair["significant"] else "não"], row[0]
     assert f"estatística {number(comparison['friedman']['statistic'], 2)}" in body
+
+
+def test_report_text_repeats_the_experiment_on_borders_fit_and_uncertainty(blocks, experiment):
+    """O que o texto afirma sobre bordas da grade, ajuste, intervalo do teste e memória é o que o experimento registrou."""
+    body = " ".join(rd.plain(b["text"]) for b in blocks if b["kind"] == "paragraph")
+
+    search = experiment["hyperparameter_search"]                     # a Tabela 2 é a grade completa, sem vencedor em borda ampliável
+    hits = [hit for family in search.values() for hit in family["boundary_hits"]]
+    assert experiment["hyperparameter_profile"] == "full" and "nenhum está" in body
+    assert hits and all(hit["natural_floor"] and not hit["expandable"] for hit in hits)
+    assert f"{sum(math.prod(len(v) for v in space.values()) for space in COMPACT_SEARCH_SPACES.values())} combinações" in body
+
+    folds = experiment["cross_validation"]["group_kfold"]["models"]  # o diagnóstico de ajuste é o do manifesto
+    diagnosis = {key: model["fit_diagnosis"] for key, model in folds.items()}
+    assert [key for key, label in diagnosis.items() if label == "underfitting"] == ["rule_baseline"]
+    assert "overfitting" not in diagnosis.values() and "nenhum modelo está em sobreajuste" in body
+    assert f"em mais de {number(FIT_GAP_LIMIT, 2)}" in body and f"fica abaixo de {number(FIT_TRAIN_FLOOR, 2)}" in body
+
+    selected, baseline = experiment["selected_model"], "logistic_regression_baseline"
+    for key in (selected, baseline):                                   # intervalo de confiança do teste dos dois modelos do topo
+        low, high = experiment["holdout"][key]["f1_macro_ci95"]
+        assert f"{number(low, 3)} a {number(high, 3)}" in body, key
+    difference = experiment["selected_vs_baseline_test_diff"]
+    assert (difference["selected_model"], difference["baseline_model"]) == (selected, baseline)
+    low, high = difference["ci95"]
+    assert f"de {number(low, 3)} a {number(high, 3)} em torno de {number(difference['point'], 3)}" in body
+    assert (low <= 0 <= high) == ("inclui o zero" in body)
+    assert f"{difference['ci_n_blocks']} blocos" in body and f"{difference['n_resamples']:,}".replace(",", ".") + " vezes" in body
+
+    memory = {key: experiment["holdout"][key]["memory_flash_bytes"] for key in (selected, baseline)}   # um só número de memória
+    assert f"{memory[selected]:,}".replace(",", ".") + " bytes de flash" in body
+    assert f"cerca de {round(memory[selected] / memory[baseline])} vezes menor" in body
+    assert f"{experiment['export']['estimated_stack_sram_bytes']} bytes de pilha" in body
+    assert str(experiment["export"]["estimated_flash_bytes"]) not in body.replace(".", "")
 
 
 def test_report_names_the_reference_experiment(blocks):

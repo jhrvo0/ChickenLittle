@@ -6,9 +6,9 @@ CESAR School – Recife, PE – Brasil
 
 `PREENCHER: e-mails dos cinco autores`
 
-**Abstract.** MotionLab classifies four hand gestures from ultrasonic and infrared readings of an ESP32. On simulated data from twelve participants, we compare a logistic regression baseline and five model families using participant-grouped validation, grid search and a held-out test set. A compact MLP reached a macro F1 of 0.970 on the test set and the baseline 0.953, with no significant difference across validation folds (Wilcoxon, p = 0.625). Data arrive over MQTT and are stored in PostgreSQL; Airflow retrains, tracks experiments in MLflow and publishes the model to an API and a dashboard, all with one Docker Compose command. Results describe the simulator, not physical performance.
+**Abstract.** MotionLab classifies four hand gestures from ultrasonic and infrared readings of an ESP32. On simulated data from twelve participants, we compare a logistic regression baseline and five model families using participant-grouped validation, grid search and a held-out test set. A compact MLP reached a macro F1 of 0.982 on the test set (95% CI 0.955–1.000) and the baseline 0.953 (0.903–0.988), with no significant difference across validation folds (Wilcoxon, p = 0.578). Data arrive over MQTT and are stored in PostgreSQL; Airflow retrains, tracks experiments in MLflow and publishes the model to an API and a dashboard, all with one Docker Compose command. Results describe the simulator, not physical performance.
 
-**Resumo.** O MotionLab classifica quatro gestos da mão com leituras de ultrassom e infravermelho de uma ESP32. Com dados simulados de doze participantes, comparamos um baseline de regressão logística e cinco famílias de modelos com validação agrupada por participante, Grid Search e teste reservado. Uma MLP compacta obteve F1-macro de 0,970 no teste e o baseline, 0,953, sem diferença significativa nos folds de validação (Wilcoxon, p = 0,625). Os dados chegam por MQTT e ficam em PostgreSQL; o Airflow retreina, registra experimentos no MLflow e publica o modelo para uma API e um dashboard, tudo com um comando do Docker Compose. Os resultados descrevem o simulador, não o desempenho físico.
+**Resumo.** O MotionLab classifica quatro gestos da mão com leituras de ultrassom e infravermelho de uma ESP32. Com dados simulados de doze participantes, comparamos um baseline de regressão logística e cinco famílias de modelos com validação agrupada por participante, Grid Search e teste reservado. Uma MLP compacta obteve F1-macro de 0,982 no teste (IC 95% de 0,955 a 1,000) e o baseline, 0,953 (0,903 a 0,988), sem diferença significativa na validação (Wilcoxon, p = 0,578). Os dados chegam por MQTT e ficam em PostgreSQL; o Airflow retreina, registra no MLflow e publica o modelo para uma API e um dashboard, com um comando do Docker Compose. Os resultados descrevem o simulador, não o desempenho físico.
 
 ## 1. Introdução
 
@@ -86,78 +86,100 @@ A Figura 5 mostra correlação 1,00 entre *v_mean* e *d_delta*, e seis pares aci
 
 A divisão é sempre por participante. No holdout, 7 participantes ficam para treino, 3 para validação e 2 para teste. A validação cruzada usa StratifiedGroupKFold com cinco folds, que mantém cada participante inteiro em um fold e equilibra a proporção das classes [Roberts et al. 2017]. Também executamos LeaveOneGroupOut, com dez folds, um por participante de desenvolvimento. O Leave-One-Out por janela não se aplica a este problema: janelas consecutivas compartilham 8 das 10 leituras e têm autocorrelação de 0,61 a 0,89 em todos os atributos, de modo que o modelo seria avaliado em cópias quase exatas do que viu no treino. O teste reservado não participa da análise exploratória, da busca de hiperparâmetros nem da escolha do modelo.
 
+**Incerteza do teste.** O F1 do teste vem com um intervalo de confiança de 95% por bootstrap de blocos [Künsch 1989]. As 320 janelas do teste são agrupadas em 52 blocos; cada bloco é um trecho contínuo de mesma classe dentro de uma sessão. Os blocos são reamostrados com reposição 2.000 vezes e o intervalo é dado pelos percentis de 2,5% e 97,5% [Efron e Tibshirani 1993]. Reamostrar blocos, e não janelas isoladas, respeita a dependência entre janelas vizinhas. A diferença de F1 entre dois modelos é calculada nas mesmas reamostragens, o que a torna pareada.
+
 ## 4. Modelos e otimização de hiperparâmetros
 
-O baseline é uma regressão logística multinomial sobre os onze atributos padronizados. A escolha tem três motivos: é o modelo aprendido mais simples que usa os mesmos atributos dos demais; mede o quanto do problema é linear, o que dá sentido à comparação com modelos mais complexos; e ocupa cerca de 280 bytes na ESP32, pela estimativa do projeto. Um conjunto de regras fixas de domínio, sem treino, serve de referência adicional. Comparamos cinco famílias: árvore de decisão, Random Forest [Breiman 2001], AdaBoost com árvores de profundidade 1 [Freund e Schapire 1997], KNN [Cover e Hart 1967] e uma MLP compacta, todas em scikit-learn [Pedregosa et al. 2011].
+O baseline é uma regressão logística multinomial sobre os onze atributos padronizados. A escolha tem três motivos: é o modelo aprendido mais simples que usa os mesmos atributos dos demais; mede o quanto do problema é linear, o que dá sentido à comparação com modelos mais complexos; e ocupa cerca de 280 bytes na ESP32, pela estimativa do projeto. Um conjunto de regras fixas de domínio, sem treino, serve de referência adicional. Comparamos cinco famílias: árvore de decisão, Random Forest [Breiman 2001], AdaBoost sobre árvores rasas [Freund e Schapire 1997], KNN [Cover e Hart 1967] e uma MLP compacta, todas em scikit-learn [Pedregosa et al. 2011].
 
-Os hiperparâmetros foram escolhidos por Grid Search em cada família, com a mesma validação cruzada agrupada do desenvolvimento e o F1-macro médio como critério; em empate, vence a menor diferença entre treino e validação. Preferimos a busca em grade à aleatória e ao Optuna porque os espaços são pequenos o bastante para serem percorridos por inteiro, o que torna o resultado determinístico e fácil de auditar. Os espaços são pequenos de propósito: o pipeline roda no Airflow com uma CPU e o modelo escolhido precisa caber na ESP32. A Tabela 2 lista os valores avaliados, 73 combinações no total, com a configuração escolhida em negrito.
+Os hiperparâmetros foram escolhidos por Grid Search em cada família, com a mesma validação cruzada agrupada do desenvolvimento e o F1-macro médio como critério; em empate, vence a menor diferença entre treino e validação. Preferimos a busca em grade à aleatória e ao Optuna porque cada família tem no máximo três hiperparâmetros e 60 combinações: a grade é percorrida por inteiro, o resultado é determinístico e todas as combinações ficam registradas no MLflow para auditoria. No AdaBoost, a profundidade das árvores de base também entra na busca, em vez de ficar fixa em 1. A Tabela 2 lista os valores avaliados, 151 combinações no total, com a configuração escolhida em negrito.
+
+Uma grade só sustenta a escolha se o vencedor não estiver em uma borda que ainda poderia ser ampliada, e nenhum está. Quatro vencedores tocam a borda em limites naturais do hiperparâmetro: uma amostra por folha na árvore e na Random Forest, um vizinho no KNN (caso em que os dois esquemas de peso coincidem) e taxa de aprendizado 1 no AdaBoost, que é o algoritmo original, sem encolhimento. Nos demais, valores além do escolhido foram avaliados e não melhoraram a validação: C = 1000 na regressão logística (0,976 contra 0,977); árvore sem limite de profundidade (empata com a de profundidade 16); Random Forest com 100 árvores ou sem limite de profundidade (0,944 contra 0,946); AdaBoost com 800 estimadores (0,963) ou com árvores de profundidade 4 (0,964), contra 0,966; e MLP de 128×64 (0,984 contra 0,985). O manifesto do experimento registra, para cada família, os vencedores que tocam a borda e o motivo.
 
 **Tabela 2. Grid Search: valores avaliados por modelo (escolhido em negrito), combinações e F1-macro médio do escolhido na validação agrupada**
 
 | Modelo | Valores avaliados | Combinações | F1 |
 |:---|:---|:---:|:---:|
 | Regressão logística | C: 0,01; 0,1; 1; 10; **100**; 1000 | 6 | 0,977 |
-| Árvore de decisão | profundidade: 3; 5; 7; **9** · mín. por folha: **1**; 3; 5 | 12 | 0,898 |
-| Random Forest | árvores: 25; 50; **100** · profundidade: 4; 6; **8** · mín. por folha: **1**; 2; 4 | 27 | 0,932 |
-| KNN | k: **3**; 5; 7; 11; 15 · pesos: uniforme; **distância** | 10 | 0,917 |
-| AdaBoost | estimadores: 25; **50**; 100 · taxa: 0,1; 0,5; **1** | 9 | 0,629 |
-| MLP | camadas: 16; 16×8; **32×16** · alfa: 0,0001; 0,001; **0,01** | 9 | 0,982 |
+| Árvore de decisão | profundidade: 3; 5; 7; 9; 12; **16**; sem limite · mín. por folha: **1**; 3; 5 | 21 | 0,909 |
+| Random Forest | árvores: 25; **50**; 100; 200 · profundidade: 6; 8; 10; **12**; sem limite · mín. por folha: **1**; 2; 4 | 60 | 0,946 |
+| KNN | k: **1**; 3; 5; 7; 11; 15 · pesos: **uniforme**; distância | 12 | 0,923 |
+| AdaBoost | estimadores: 100; 200; **400**; 800 · taxa: 0,5; **1** · profundidade da base: 1; 2; **3**; 4 | 32 | 0,966 |
+| MLP | camadas: 16; 16×8; 32×16; **64×32**; 128×64 · alfa: 0,0001; **0,001**; 0,01; 0,1 | 20 | 0,985 |
+
+O pipeline do Airflow, que roda com uma CPU a cada 15 minutos, usa um perfil compacto da mesma grade, com 49 combinações, para que o treino caiba no intervalo entre execuções. Nesse perfil a grade é curta de propósito, e o manifesto de cada execução aponta os vencedores que ficam em borda. A grade completa é a do experimento de referência deste relatório.
 
 Escolher hiperparâmetros na mesma validação cruzada que mede o desempenho deixa a medida otimista [Cawley e Talbot 2010; Varma e Simon 2006]. Não usamos validação aninhada; por isso o teste reservado, que nunca entrou nas escolhas, é a estimativa final.
 
 ## 5. Resultados e análise crítica
 
-A Tabela 3 reúne, para cada modelo, o F1-macro de treino e de validação nos cinco folds, o F1 no LeaveOneGroupOut, o desempenho no teste reservado, a taxa de falsos acionamentos em NEUTRAL e a memória estimada do modelo na ESP32. O desvio é entre folds, não um intervalo de confiança.
+A Tabela 3 reúne os resultados no conjunto de desenvolvimento: o F1-macro de treino e de validação nos cinco folds, a diferença entre os dois, o diagnóstico de ajuste e o F1 no LeaveOneGroupOut. O desvio é entre folds, não um intervalo de confiança.
 
-**Tabela 3. F1-macro na validação agrupada e no teste reservado (320 janelas de dois participantes), falsos acionamentos em NEUTRAL e memória estimada**
+**Tabela 3. F1-macro no desenvolvimento: treino, validação nos cinco folds agrupados, diferença entre os dois, diagnóstico de ajuste e LeaveOneGroupOut**
 
-| Modelo | Treino | Validação<br>(5 folds) | LOGO<br>(10 folds) | Teste | Falsos<br>acion. | Memória |
-|:---|:---:|:---:|:---:|:---:|:---:|---:|
-| Regressão logística (baseline) | 0,994 | 0,977 ± 0,010 | 0,981 ± 0,010 | 0,953 | 0,0% | 0,3 kB |
-| Regras (referência) | 0,531 | 0,530 ± 0,014 | 0,529 ± 0,024 | 0,546 | 10,2% | 0,5 kB |
-| Árvore de decisão | 0,976 | 0,898 ± 0,034 | 0,895 ± 0,050 | 0,909 | 3,0% | 3,0 kB |
-| Random Forest | 0,979 | 0,932 ± 0,031 | 0,933 ± 0,043 | 0,953 | 1,8% | 241,6 kB |
-| KNN | 1,000 | 0,917 ± 0,027 | 0,921 ± 0,034 | 0,882 | 2,4% | 50,8 kB |
-| AdaBoost | 0,660 | 0,629 ± 0,024 | 0,642 ± 0,050 | 0,766 | 9,0% | 1,0 kB |
-| MLP | 0,999 | 0,982 ± 0,016 | 0,983 ± 0,018 | 0,970 | 0,0% | 4,0 kB |
+| Modelo | Treino | Validação<br>(5 folds) | Diferença | Diagnóstico | LOGO<br>(10 folds) |
+|:---|:---:|:---:|:---:|:---:|:---:|
+| Regressão logística (baseline) | 0,994 | 0,977 ± 0,010 | 0,017 | equilibrado | 0,981 ± 0,010 |
+| Regras (referência) | 0,531 | 0,530 ± 0,014 | 0,001 | subajuste | 0,529 ± 0,024 |
+| Árvore de decisão | 1,000 | 0,909 ± 0,033 | 0,091 | equilibrado | 0,904 ± 0,042 |
+| Random Forest | 0,998 | 0,946 ± 0,031 | 0,052 | equilibrado | 0,941 ± 0,038 |
+| KNN | 1,000 | 0,923 ± 0,018 | 0,077 | equilibrado | 0,925 ± 0,026 |
+| AdaBoost | 1,000 | 0,966 ± 0,017 | 0,034 | equilibrado | 0,964 ± 0,021 |
+| MLP | 1,000 | 0,985 ± 0,013 | 0,015 | equilibrado | 0,982 ± 0,019 |
 
-**Sobreajuste e subajuste.** A Figura 6 permite ler o ajuste de cada modelo. As regras ficam em 0,53 no treino e na validação: falta capacidade, o que caracteriza subajuste. O AdaBoost com árvores de profundidade 1 também fica limitado (0,63): passar de 50 para 100 estimadores não muda o resultado. Árvore de decisão, KNN e Random Forest têm diferença entre treino e validação de 0,047 a 0,083, abaixo do limiar de 0,10 que adotamos para sobreajuste: ajustam melhor o treino, mas a validação continua alta. No KNN com pesos por distância, o F1 de treino igual a 1 é esperado, pois cada exemplo é vizinho de si mesmo. Regressão logística e MLP têm as menores diferenças (0,017 e 0,018) entre os modelos fortes.
+**Sobreajuste e subajuste.** O diagnóstico da Tabela 3 segue uma regra fixa, aplicada aos folds de desenvolvimento: sobreajuste quando o F1 de treino supera o de validação em mais de 0,10; subajuste quando o F1 de treino fica abaixo de 0,75, isto é, quando o modelo não ajusta nem os dados em que foi treinado; equilibrado nos demais casos. Os dois limiares são convenções do projeto, não testes estatísticos. Pela regra, só as regras fixas estão em subajuste (0,53 no treino e na validação) e nenhum modelo está em sobreajuste (Figura 6). Os que mais se aproximam do limiar são a árvore de decisão, com diferença de 0,091, e o KNN, com 0,077. Na árvore, a validação cresce com a profundidade, de 0,541 com profundidade 3 a 0,909 com 16, e depois estabiliza: a capacidade extra decora o treino, mas não derruba a validação. No KNN com um vizinho, o F1 de treino igual a 1 é esperado, pois cada exemplo é vizinho de si mesmo. Regressão logística e MLP têm as menores diferenças entre os modelos aprendidos (0,017 e 0,015).
 
 ![Treino e validação](figuras-am/06_ajuste.png)
 
 **Figura 6. F1-macro de treino e de validação por modelo, com o desvio entre os cinco folds; à direita, o F1 de validação e a diferença entre treino e validação**
 
-**Estabilidade e generalização.** A Figura 7 mostra o quanto o resultado depende de quem ficou de fora. Regressão logística e MLP são os mais estáveis: no pior participante ficam em 0,96 e 0,95. Árvore, Random Forest e KNN espalham mais (desvios de 0,034 a 0,050), e as duas primeiras têm participantes abaixo de 0,85. As médias do LeaveOneGroupOut ficam a 0,013 ou menos das médias dos cinco folds em todos os modelos, sinal de que as estimativas não dependem do esquema de validação. No teste reservado, MLP, árvore, Random Forest, KNN e regras ficam a menos de 1,3 desvio da média da validação. A regressão logística cai um pouco mais (0,953 contra 0,977 ± 0,010) e o AdaBoost sobe (0,766 contra 0,629 ± 0,024); com só dois participantes no teste, oscilações desse tamanho são esperadas e reforçam que a comparação entre modelos deve se apoiar nos folds, e não em um único teste.
+O AdaBoost mostra os dois regimes na mesma família. Com árvores de base de profundidade 1, o melhor resultado da grade é 0,660 no treino e 0,629 na validação, e não muda de 100 para 800 estimadores: é subajuste por falta de capacidade da base. Com profundidade 2 a validação sobe para 0,921 e com profundidade 3 chega a 0,966; a profundidade 4 não melhora (0,964). Fixar a base em profundidade 1 teria deixado a família 0,34 abaixo do que ela alcança.
+
+**Estabilidade e generalização.** A Figura 7 mostra o quanto o resultado depende de quem ficou de fora. Regressão logística e MLP são os mais estáveis: no pior participante ficam em 0,96 e 0,94, e o AdaBoost em 0,93. Árvore, Random Forest e KNN espalham mais (desvios de 0,026 a 0,042) e têm participantes abaixo de 0,89. As médias do LeaveOneGroupOut ficam a 0,006 ou menos das médias dos cinco folds em todos os modelos, sinal de que as estimativas não dependem do esquema de validação. No teste reservado, seis dos sete modelos ficam a menos de 1,2 desvio da média da validação. A regressão logística cai mais (0,953 contra 0,977 ± 0,010), mas o intervalo de confiança do seu teste, de 0,903 a 0,988 (Tabela 5), contém a média da validação: com só dois participantes no teste, uma oscilação desse tamanho é esperada.
+
+**Comparação estatística.** Para verificar se as diferenças vão além da variação entre folds, aplicamos o teste de Friedman aos dez folds do LeaveOneGroupOut e, em seguida, o teste de Wilcoxon pareado entre o melhor modelo e cada outro, com correção de Holm [Demšar 2006; Holm 1979]. O Friedman rejeita a igualdade dos modelos (estatística 52,21; p < 0,0001). A Tabela 4 mostra as comparações.
 
 ![Estabilidade](figuras-am/07_estabilidade.png)
 
 **Figura 7. F1-macro de cada modelo em cada participante deixado de fora (LeaveOneGroupOut): um ponto por fold e a média**
 
-**Comparação estatística.** Para verificar se as diferenças vão além da variação entre folds, aplicamos o teste de Friedman aos dez folds do LeaveOneGroupOut e, em seguida, o teste de Wilcoxon pareado entre o melhor modelo e cada outro, com correção de Holm [Demšar 2006; Holm 1979]. O Friedman rejeita a igualdade dos modelos (estatística 56,68; p < 0,0001). A Tabela 4 mostra as comparações.
-
 **Tabela 4. Comparação pareada com a MLP nos dez folds do LeaveOneGroupOut (Wilcoxon com correção de Holm, nível de 5%)**
 
 | Modelo | Posto<br>médio | Diferença média<br>de F1 | p | p<br>corrigido | Diferença<br>significativa |
 |:---|:---:|:---:|:---:|:---:|:---:|
-| MLP | 1,30 | — | — | — | — |
-| Regressão logística (baseline) | 1,75 | 0,003 | 0,625 | 0,625 | não |
-| Random Forest | 3,25 | 0,050 | 0,002 | 0,012 | sim |
-| KNN | 4,00 | 0,063 | 0,002 | 0,012 | sim |
-| Árvore de decisão | 4,70 | 0,089 | 0,002 | 0,012 | sim |
-| AdaBoost | 6,00 | 0,341 | 0,002 | 0,012 | sim |
-| Regras (referência) | 7,00 | 0,455 | 0,002 | 0,012 | sim |
+| MLP | 1,45 | — | — | — | — |
+| Regressão logística (baseline) | 2,15 | 0,002 | 0,578 | 0,578 | não |
+| AdaBoost | 2,80 | 0,018 | 0,037 | 0,074 | não |
+| Random Forest | 3,90 | 0,042 | 0,002 | 0,012 | sim |
+| KNN | 5,10 | 0,057 | 0,002 | 0,012 | sim |
+| Árvore de decisão | 5,60 | 0,078 | 0,002 | 0,012 | sim |
+| Regras (referência) | 7,00 | 0,454 | 0,002 | 0,012 | sim |
 
-A MLP tem o melhor posto médio, mas **não é significativamente melhor que o baseline**: a diferença média de F1 é de 0,003 e o teste não a distingue do acaso (p = 0,625). Os dois superam todos os demais modelos. O valor de 0,002 se repete porque, com dez folds, é o menor p que o teste de Wilcoxon bilateral pode produzir. Os folds compartilham dados de treino, então o teste indica tendência e não independência estrita.
+A MLP tem o melhor posto médio, mas **não é significativamente melhor que o baseline**: a diferença média de F1 é de 0,002 e o teste não a distingue do acaso (p = 0,578). O AdaBoost também não se separa da MLP depois da correção de Holm (p corrigido de 0,074), embora o p sem correção, 0,037, aponte uma diferença pequena a favor da rede. Random Forest, KNN, árvore de decisão e regras ficam significativamente abaixo. O valor de 0,002 se repete porque, com dez folds, é o menor p que o teste de Wilcoxon bilateral pode produzir. Os folds compartilham dados de treino, então o teste indica tendência e não independência estrita.
 
-**Teste reservado.** Nas 320 janelas dos dois participantes nunca vistos (Figura 8), a MLP obteve F1-macro de 0,970 e acurácia de 97,8%, sem falsos acionamentos em NEUTRAL. A regressão logística obteve 0,953 e 96,9%, também sem falsos acionamentos. Nos dois modelos os erros se concentram entre RETREAT e HOLD: a MLP confundiu 5 janelas entre essas classes e a regressão logística, 9. É coerente com o fim de um afastamento lento, em que a distância quase não varia. Quando as janelas são agrupadas em episódios de gesto, a regressão logística reconheceu os 24 episódios do teste sem falsos acionamentos, e a MLP reconheceu 23 com um falso acionamento. As regras confundem principalmente HOLD com APPROACH, o que explica seu F1 baixo.
+**Teste reservado.** A Tabela 5 e a Figura 8 mostram o desempenho nas 320 janelas dos dois participantes nunca vistos. A MLP obteve F1-macro de 0,982 (IC de 95% de 0,955 a 1,000) e acurácia de 98,8%, sem falsos acionamentos em NEUTRAL. A regressão logística obteve 0,953 (0,903 a 0,988) e 96,9%, também sem falsos acionamentos. Os dois intervalos se sobrepõem, e o da diferença pareada entre os modelos, de −0,005 a 0,073 em torno de 0,029, inclui o zero: o teste tampouco separa a rede do baseline.
+
+**Tabela 5. Teste reservado: F1-macro com intervalo de confiança de 95%, acurácia, falsos acionamentos em NEUTRAL e memória estimada do modelo na ESP32**
+
+| Modelo | F1-macro | IC 95% | Acurácia | Falsos<br>acion. | Memória |
+|:---|:---:|:---:|:---:|:---:|---:|
+| Regressão logística (baseline) | 0,953 | 0,903–0,988 | 96,9% | 0,0% | 0,3 kB |
+| Regras (referência) | 0,546 | 0,479–0,588 | 68,1% | 10,2% | 0,5 kB |
+| Árvore de decisão | 0,916 | 0,852–0,960 | 93,8% | 1,8% | 3,5 kB |
+| Random Forest | 0,969 | 0,938–0,991 | 97,8% | 0,6% | 184,0 kB |
+| KNN | 0,903 | 0,839–0,946 | 92,5% | 2,4% | 50,8 kB |
+| AdaBoost | 0,970 | 0,934–0,992 | 97,5% | 2,4% | 141,9 kB |
+| MLP | 0,982 | 0,955–1,000 | 98,8% | 0,0% | 12,0 kB |
+
+Nos dois modelos do topo os erros se concentram entre RETREAT e HOLD: a MLP confundiu 3 janelas entre essas classes e a regressão logística, 9. É coerente com o fim de um afastamento lento, em que a distância quase não varia. Quando as janelas são agrupadas em episódios de gesto, a regressão logística reconheceu os 24 episódios do teste sem falsos acionamentos, e a MLP reconheceu 23 com um falso acionamento. As regras confundem principalmente HOLD com APPROACH, o que explica seu F1 baixo.
 
 ![Matrizes de confusão](figuras-am/08_matrizes.png)
 
 **Figura 8. Matrizes de confusão no teste, do maior para o menor F1-macro**
 
-**O que o resultado significa.** Um modelo linear sobre os onze atributos resolve o problema quase tão bem quanto a rede. Isso mostra que, no dataset simulado, o mérito está nos atributos, e que a tarefa é fácil: os saltos entre trechos (Seção 2) deixam nas janelas uma assinatura que uma combinação linear já captura. Com dados reais, em que a mão percorre o caminho entre as posições, essa vantagem deve diminuir e a comparação precisa ser refeita.
+**O que o resultado significa.** Nem a validação nem o teste separam a MLP da regressão logística: um modelo linear sobre os onze atributos resolve o problema quase tão bem quanto a rede. Isso mostra que, no dataset simulado, o mérito está nos atributos, e que a tarefa é fácil: os saltos entre trechos (Seção 2) deixam nas janelas uma assinatura que uma combinação linear já captura. O AdaBoost reforça a leitura: com árvores de base de profundidade 3 ele alcança o grupo da frente, mas ocupa 141,9 kB, contra 12,0 kB da MLP e 0,3 kB da regressão logística. Entre modelos que empatam em qualidade, a memória é o que decide. Com dados reais, em que a mão percorre o caminho entre as posições, a vantagem dos atributos deve diminuir e a comparação precisa ser refeita.
 
-**Modelo publicado.** O seletor do modelo embarcado escolhe pela validação, sem consultar o teste, entre as famílias que o exportador para C++ cobre (árvore, Random Forest e MLP), e escolheu a MLP. A exportação estimou 4.264 bytes de flash (parâmetros mais código de inferência) e 352 bytes de pilha; a execução nativa do código C++ reproduziu as classes do Python nas 320 janelas do teste, com diferença máxima de probabilidade de 0,0000006. Diante do empate estatístico, a regressão logística, cerca de 14 vezes menor (Tabela 3), é a candidata natural para a placa; exportá-la é o primeiro trabalho futuro. Latência e memória na própria ESP32 ainda não foram medidas.
+**Modelo publicado.** O seletor do modelo embarcado escolhe pela validação, sem consultar o teste, entre as famílias que o exportador para C++ cobre (árvore, Random Forest e MLP), e escolheu a MLP de camadas 64×32. Pela estimativa do projeto, os pesos da rede e as constantes de padronização ocupam 12.008 bytes de flash (os 12,0 kB da Tabela 5), e a inferência usa 608 bytes de pilha. A execução nativa do código C++ exportado reproduziu as classes do Python nas 320 janelas do teste, com diferença máxima de probabilidade de 0,0000005. O firmware do repositório ainda leva a MLP 32×16 do experimento de referência anterior (20261201T043111_071657c0); a MLP 64×32 deste experimento foi exportada e teve a paridade verificada no computador, mas ainda não foi embarcada. Diante do empate estatístico, a regressão logística, cerca de 43 vezes menor (Tabela 5), é a candidata natural para a placa; exportá-la é o primeiro trabalho futuro. Latência e memória na própria ESP32 ainda não foram medidas.
 
 ## 6. Arquitetura, MLOps e reprodutibilidade
 
@@ -169,33 +191,33 @@ A Figura 9 resume o caminho dos dados na solução, do dispositivo ao dashboard.
 
 **Figura 9. Caminho dos dados na solução: aquisição, MQTT, armazenamento, pipeline, rastreamento, API e dashboard**
 
-**Recepção e armazenamento.** Um consumidor valida cada mensagem contra o contrato, rejeita duplicatas e só confirma o recebimento ao broker depois de gravar no PostgreSQL. As leituras do dispositivo ficam em uma tabela e as sessões rotuladas em outras duas, com o hash SHA-256 de cada sessão; a leitura posterior confere esse hash. Se o banco ficar fora do ar por instantes, o consumidor espera e o broker guarda as mensagens; no ensaio de falha, nenhuma leitura se perdeu.
-
-**Pipeline no Airflow.** Um DAG com seis tarefas roda na subida da stack e depois a cada 15 minutos: configuração; ingestão, que lê do banco as sessões recebidas, junta com o dataset bootstrap e grava um snapshot imutável identificado pelo hash do conteúdo; preparação, que valida, filtra e gera o arquivo de janelas e atributos; verificação de dados novos, que encerra a execução quando nada mudou desde o último treino; treino, com Grid Search, validação agrupada e teste; e publicação do modelo validado.
-
-**Rastreamento no MLflow.** Cada execução registra três experimentos [Zaharia et al. 2018]: baselines, comparação dos modelos (parâmetros, métricas, artefatos e modelo salvo) e Grid Search, uma execução por combinação. O modelo escolhido vai para o Model Registry, e a versão que serve a API recebe o alias de produção.
-
-**Integração e API.** A API de inferência carrega o modelo publicado e passa a classificar, sem intervenção, tudo o que chega: cada janela de cada sessão nova e as leituras do dispositivo ao vivo. Para as sessões rotuladas ela compara a previsão com o rótulo e separa o acerto nas sessões que o modelo não usou no treino do acerto nas que usou, que é otimista.
-
-**Dashboard.** O dashboard MotionLab consome a API e tem quatro níveis no painel Motion Intelligence: sinais ao vivo; modelos e experimentos, com métricas, matriz de confusão e as combinações do Grid Search; inferências, com a linha do tempo de cada sessão; e operação (Figura 10), que acompanha em tempo de execução os serviços, as leituras que chegam por MQTT e passam pelo banco, os indicadores e o caminho dos dados até o modelo em produção. Na execução da figura, o modelo publicado acertou 97,5% das 79 janelas de uma sessão que não participou do treino.
+**Recepção e armazenamento.** Um consumidor valida cada mensagem contra o contrato, rejeita duplicatas e só confirma o recebimento ao broker depois de gravar no PostgreSQL. As leituras do dispositivo ficam em uma tabela e as sessões rotuladas em outras duas, com o hash SHA-256 de cada sessão; a leitura posterior confere esse hash. Se o banco ficar fora do ar por instantes, o consumidor espera e o broker guarda as mensagens; no ensaio de falha, nenhuma leitura se perdeu. A Figura 10 mostra a stack em execução: as leituras chegam por MQTT, passam pelo banco e são classificadas ao vivo.
 
 ![Dashboard](figuras-am/painel_operacao.png)
 
 **Figura 10. Dashboard MotionLab, nível Operação, durante a execução da stack com o dispositivo simulado: leituras recebidas por MQTT com a classe prevista em cada janela, serviços e indicadores**
 
+**Pipeline no Airflow.** Um DAG com seis tarefas roda na subida da stack e depois a cada 15 minutos: configuração; ingestão, que lê do banco as sessões recebidas, junta com o dataset bootstrap e grava um snapshot imutável identificado pelo hash do conteúdo; preparação, que valida, filtra e gera o arquivo de janelas e atributos; verificação de dados novos, que encerra a execução quando nada mudou desde o último treino; treino, com Grid Search no perfil compacto, validação agrupada e teste; e publicação do modelo validado.
+
+**Rastreamento no MLflow.** Cada execução registra três experimentos [Zaharia et al. 2018]: baselines, comparação dos modelos (parâmetros, métricas, artefatos e modelo salvo) e Grid Search, uma execução por combinação. O modelo escolhido vai para o Model Registry, e a versão que serve a API recebe o alias de produção.
+
+**Integração e API.** A API de inferência carrega o modelo publicado e passa a classificar, sem intervenção, tudo o que chega: cada janela de cada sessão nova e as leituras do dispositivo ao vivo. Para as sessões rotuladas ela compara a previsão com o rótulo e separa o acerto nas sessões que o modelo não usou no treino do acerto nas que usou, que é otimista.
+
+**Dashboard.** O dashboard MotionLab consome a API e tem quatro níveis no painel Motion Intelligence: sinais ao vivo; modelos e experimentos, com métricas, matriz de confusão e as combinações do Grid Search; inferências, com a linha do tempo de cada sessão; e operação (Figura 10), que acompanha em tempo de execução os serviços, as leituras que chegam por MQTT e passam pelo banco, os indicadores e o caminho dos dados até o modelo em produção. Na execução da figura, o modelo publicado acertou 99,6% das 237 janelas de três sessões que não participaram do treino.
+
 **Docker e verificação.** Toda a solução sobe com um único comando, *docker compose up --build*: broker, dispositivo simulado, consumidor, PostgreSQL, Airflow, MLflow, API e dashboard. Um verificador automático percorre 26 conferências de ponta a ponta, entre elas o registro no MLflow, a deduplicação de mensagens, a inferência em dados novos, a gravação no banco e a recuperação depois de derrubar, um por vez, o consumidor, o broker, a API, o MLflow e o banco de dados.
 
-O experimento deste relatório é o 20261201T043111_071657c0, executado a partir do commit dfcf2d1 do repositório, sem alterações locais, sobre o dataset de hash 38ad556d. Manifesto, avaliação, notebooks executados e o código que gera as figuras, as tabelas e este documento estão no repositório [Grupo 5 2026].
+O experimento deste relatório é o 20261201T230248_7b8c0c14, executado a partir do commit b3cacfb do repositório, sem alterações locais, sobre o dataset de hash 38ad556d. Manifesto, avaliação, notebooks executados e o código que gera as figuras, as tabelas e este documento estão no repositório [Grupo 5 2026].
 
 ## 7. Limitações e trabalhos futuros
 
-Todos os dados são simulados. O simulador troca de gesto com saltos instantâneos, tem pouca variação entre participantes e faz do infravermelho uma função exata da distância. Os resultados mostram que a tarefa é fácil para o simulador; não mostram que o sistema funciona assim com pessoas. Janelas sobrepostas reduzem a independência das observações, dois participantes de teste são poucos e a busca de hiperparâmetros não usa validação aninhada.
+Todos os dados são simulados. O simulador troca de gesto com saltos instantâneos, tem pouca variação entre participantes e faz do infravermelho uma função exata da distância. Os resultados mostram que a tarefa é fácil para o simulador; não mostram que o sistema funciona assim com pessoas. Janelas sobrepostas reduzem a independência das observações e a busca de hiperparâmetros não usa validação aninhada. Dois participantes de teste são poucos: o intervalo de confiança do teste mede a variação entre os episódios desses dois participantes, não a variação entre pessoas, e por isso é otimista.
 
-O próximo passo é coletar sessões com participantes reais, seguindo o guia de coleta do projeto, reservando os participantes de teste antes de explorar os dados e avaliando a coorte real separadamente da simulada. As métricas prioritárias nessa etapa são o F1 em HOLD e RETREAT, os falsos acionamentos em períodos longos sem gesto e a latência medida na ESP32. Ficam também para essa etapa a exportação da regressão logística para o firmware, a redução dos atributos de direção redundantes e a validação aninhada.
+O próximo passo é coletar sessões com participantes reais, seguindo o guia de coleta do projeto, reservando os participantes de teste antes de explorar os dados e avaliando a coorte real separadamente da simulada. As métricas prioritárias nessa etapa são o F1 em HOLD e RETREAT, os falsos acionamentos em períodos longos sem gesto e a latência medida na ESP32. Ficam também para essa etapa a atualização do modelo do firmware, com a exportação da regressão logística, a redução dos atributos de direção redundantes e a validação aninhada.
 
 ## 8. Conclusão
 
-O MotionLab integra aquisição por sistema embarcado, MQTT, PostgreSQL, Airflow, MLflow, API, dashboard e Docker em um pipeline reprodutível, que retreina e publica o modelo quando chegam dados novos. Com validação agrupada por participante, Grid Search e teste estatístico, a MLP e o baseline de regressão logística empatam no topo e superam os demais modelos no dataset simulado; a MLP roda em C++ com o mesmo resultado do Python. A validação com usuários reais é a etapa que falta para sustentar o uso físico.
+O MotionLab integra aquisição por sistema embarcado, MQTT, PostgreSQL, Airflow, MLflow, API, dashboard e Docker em um pipeline reprodutível, que retreina e publica o modelo quando chegam dados novos. Com validação agrupada por participante, Grid Search sem vencedor em borda ampliável e teste com intervalo de confiança, a MLP e o baseline de regressão logística não se distinguem no dataset simulado, nem na validação nem no teste, e a memória favorece o baseline; a MLP roda em C++ com o mesmo resultado do Python. A validação com usuários reais é a etapa que falta para sustentar o uso físico.
 
 ## Referências
 
@@ -203,9 +225,11 @@ O MotionLab integra aquisição por sistema embarcado, MQTT, PostgreSQL, Airflow
 - Cawley, G. C. e Talbot, N. L. C. (2010). On over-fitting in model selection and subsequent selection bias in performance evaluation. *Journal of Machine Learning Research*, 11:2079–2107.
 - Cover, T. e Hart, P. (1967). Nearest neighbor pattern classification. *IEEE Transactions on Information Theory*, 13(1):21–27.
 - Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7:1–30.
+- Efron, B. e Tibshirani, R. J. (1993). *An Introduction to the Bootstrap*. Chapman & Hall, New York.
 - Freund, Y. e Schapire, R. E. (1997). A decision-theoretic generalization of on-line learning and an application to boosting. *Journal of Computer and System Sciences*, 55(1):119–139.
 - Grupo 5 (2026). MotionLab: repositório ChickenLittle. https://github.com/jhrvo0/ChickenLittle.
 - Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics*, 6(2):65–70.
+- Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. *The Annals of Statistics*, 17(3):1217–1241.
 - Pedregosa, F. et al. (2011). Scikit-learn: machine learning in Python. *Journal of Machine Learning Research*, 12:2825–2830.
 - Roberts, D. R. et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40(8):913–929.
 - Varma, S. e Simon, R. (2006). Bias in error estimation when using cross-validation for model selection. *BMC Bioinformatics*, 7:91.
