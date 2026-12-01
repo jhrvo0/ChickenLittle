@@ -9,14 +9,17 @@ from pathlib import Path
 import re
 import threading
 
-from ml.experiment import dataset_digest, validate_corpus
 from ml.schemas import RawSampleRecord
+
+# `ml.experiment` carrega o scikit-learn (mais de 100 MB). Só quem valida ou publica sessões
+# rotuladas precisa dele; o dispositivo simulado usa daqui apenas `configure_client`.
 
 TOPIC_PREFIX = "motionlab/v1/sessions/"
 _LOCK = threading.Lock()
 
 
 def persist_session(payload, data_root="data/raw", *, allow_real=False):
+    from ml.experiment import dataset_digest, validate_corpus
     if not isinstance(payload, dict) or type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1:
         raise ValueError("Envelope MQTT exige schema_version=1.")
     cohort = payload.get("cohort")
@@ -87,12 +90,16 @@ def configure_client(client, *, ca_file=None):
 
 
 def consume(host, port, data_root, *, allow_real=False, ready_file=None,
-            allow_devices=False, iot_db=None, ca_file=None, client_id="motionlab-ingest-v1"):
+            allow_devices=False, iot_db=None, ca_file=None, client_id="motionlab-ingest-v1",
+            iot_max_samples=None, device_receipts="all"):
     import paho.mqtt.client as mqtt
     from ml.iot_ingestion import DEVICE_TOPIC, MAX_PACKET_BYTES, IotStore
+    if device_receipts not in ("all", "summary"):
+        raise ValueError("Recibos de dispositivo: all ou summary.")
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=False, manual_ack=True)
     configure_client(client, ca_file=ca_file)
     store = IotStore(iot_db or Path(data_root).parent / "iot" / "telemetry.sqlite3") if allow_devices else None
+    device_counts = {}
     subscriptions = set()
     ready = Path(ready_file) if ready_file else None
     if ready:
@@ -134,7 +141,19 @@ def consume(host, port, data_root, *, allow_real=False, ready_file=None,
                 if store is None or len(msg.payload) > MAX_PACKET_BYTES or msg.qos != 1 or msg.retain:
                     raise ValueError("Telemetria IoT exige habilitação, QoS 1, até 1024 bytes e retain=false.")
                 receipt = store.persist(msg.topic, payload, allow_physical=allow_real)
-                print(json.dumps(receipt), flush=True)
+                device_counts[receipt["status"]] = device_counts.get(receipt["status"], 0) + 1
+                total = sum(device_counts.values())
+                if device_receipts == "all":
+                    print(json.dumps(receipt), flush=True)
+                elif total % 500 == 0:
+                    # Um dispositivo contínuo envia 14 leituras por segundo: um resumo a cada 500
+                    # mantém o log legível e pequeno.
+                    print(json.dumps({"status": "device_samples", **device_counts, "device_id": receipt["device_id"],
+                                      "last_sample_idx": receipt["sample_idx"]}), flush=True)
+                if iot_max_samples and total % 2000 == 0:
+                    removed = store.prune(iot_max_samples)
+                    if removed:
+                        print(json.dumps({"status": "telemetry_pruned", "removed": removed, "kept": iot_max_samples}), flush=True)
                 # Confirmação ao broker ocorre somente depois do COMMIT SQLite FULL.
                 client.ack(msg.mid, msg.qos)
                 return
@@ -162,9 +181,16 @@ def consume(host, port, data_root, *, allow_real=False, ready_file=None,
             ready.unlink(missing_ok=True)
 
 
-def publish_demo(host, port, seed=42, *, ca_file=None):
+def publish_demo(host, port, seed=42, *, ca_file=None, batch=None):
+    """Publica cinco sessões rotuladas de demonstração e espera o recibo de cada uma.
+
+    Os cinco participantes e seus traços (viés de distância, velocidade) dependem só de `seed`. As
+    leituras dependem também do lote, sorteado a cada execução: as mesmas pessoas gravam sessões
+    novas, e não cópias das anteriores com outro identificador.
+    """
     import paho.mqtt.client as mqtt
     from ml.collection.synthetic import generate_synthetic_session
+    from ml.experiment import dataset_digest
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     configure_client(client, ca_file=ca_file)
@@ -191,13 +217,14 @@ def publish_demo(host, port, seed=42, *, ca_file=None):
         if not subscribed.wait(15):
             raise RuntimeError("Timeout ao assinar confirmações de persistência.")
         from uuid import uuid4
-        batch = uuid4().hex[:8]
+        batch = batch or uuid4().hex[:8]
         import random
         variation = random.Random(seed)
         for index in range(1, 6):
             # Mesma variação entre participantes do corpus sintético; sem ela os cinco grupos seriam
             # estatisticamente idênticos e a avaliação agrupada da demo ficaria otimista.
-            rows = generate_synthetic_session(f"demo_p{index:02d}", f"mqtt_demo_p{index:02d}_{seed}_{batch}", seed + index,
+            rows = generate_synthetic_session(f"demo_p{index:02d}", f"mqtt_demo_p{index:02d}_{seed}_{batch}",
+                                              seed + index + int(batch, 16),
                                               participant_bias_cm=variation.uniform(-3.0, 3.0),
                                               speed_scale=variation.uniform(0.88, 1.12))
             payload = {"schema_version": 1, "cohort": "demo", "records": [r.to_dict() for r in rows]}
@@ -228,10 +255,14 @@ def main(argv=None):
     parser.add_argument("--iot-db", help="SQLite de telemetria isolada; padrão: irmão de raw, em iot/.")
     parser.add_argument("--mqtt-ca", help="CA PEM para TLS; valida certificado e hostname do broker.")
     parser.add_argument("--client-id", default="motionlab-ingest-v1", help="Único por consumidor/broker; preservar entre reinícios.")
+    parser.add_argument("--iot-max-samples", type=int, help="Mantém só as leituras mais recentes da telemetria por amostra.")
+    parser.add_argument("--device-receipts", choices=("all", "summary"), default="all",
+                        help="all imprime um recibo por leitura; summary imprime um resumo a cada 500.")
     args = parser.parse_args(argv)
     if args.mode == "consume":
         consume(args.host, args.port, args.data_root, allow_real=args.allow_real, ready_file=args.ready_file,
-                allow_devices=args.allow_devices, iot_db=args.iot_db, ca_file=args.mqtt_ca, client_id=args.client_id)
+                allow_devices=args.allow_devices, iot_db=args.iot_db, ca_file=args.mqtt_ca, client_id=args.client_id,
+                iot_max_samples=args.iot_max_samples, device_receipts=args.device_receipts)
     else:
         publish_demo(args.host, args.port, args.seed, ca_file=args.mqtt_ca)
     return 0
