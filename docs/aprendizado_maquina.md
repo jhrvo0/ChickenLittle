@@ -6,7 +6,8 @@ Este documento cruza a especificação de projeto da disciplina com o que o Moti
 
 | O quê | Comando (raiz do repositório) |
 |---|---|
-| Solução completa (broker, dispositivo simulado, ingestão, Airflow, MLflow, API, dashboard) | `docker compose up --build` |
+| Solução completa (broker, dispositivo simulado, ingestão, banco de dados, Airflow, MLflow, API, dashboard) | `docker compose up --build` |
+| Consultar o banco de dados da stack | `docker compose exec postgres psql -U motionlab -d motionlab -c "select count(*) from samples"` |
 | Conferir a solução no ar, inclusive com serviços derrubados de propósito | `python ops/mlops/verify_stack.py --faults` |
 | Experimento local completo, sem Docker | `python -m ml.collection --generate-synthetic-corpus --output-dir data/raw/synthetic` e depois `python -m ml.experiment --raw-dir data/raw/synthetic --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --tune --tracking-uri sqlite:///data/experiments/mlflow.db` |
 | Reexecutar os notebooks de EDA e de modelagem | `pip install -r requirements-notebook.txt` e depois `jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda_bootstrap.ipynb` (idem para `02_modelagem_validacao.ipynb`) |
@@ -35,14 +36,14 @@ Endereços com Docker: dashboard em <http://127.0.0.1:8767>, API em <http://127.
 | MLflow: parâmetros, métricas, artefatos, modelo salvo | `ml/tracking.py` | Atendido |
 | MLflow: múltiplos experimentos | `MotionLab-<coorte>` (baseline e comparação, papéis em tags) e `MotionLab-<coorte>-hiperparametros` (busca) | Atendido nesta revisão |
 | Sistema embarcado e MQTT | ESP32 real (`firmware/`) com MQTT/TLS. No Compose, o serviço `device` (`simulator/mqtt_device.py`) publica uma leitura por mensagem, a cada 70 ms, no mesmo tópico e contrato da placa; o serviço `publisher` envia as sessões rotuladas de demonstração | Atendido; as leituras do Compose são **simuladas** |
-| Recepção e persistência | `ml/mqtt_ingestion.py`: sessões rotuladas em JSONL (`data/raw`) e leituras do dispositivo em SQLite (`ml/iot_ingestion.py`), com confirmação ao broker só depois da gravação | Atendido |
-| Pipeline com Airflow: ingestão, preparação e dados prontos para o treino | `ops/mlops/dags/motionlab_experiment.py`: `ingest` (bootstrap + sessões MQTT em um snapshot identificado pelo hash) → `prepare` (validação, filtro, janelas e atributos em CSV) → `new_data` → `train` → `publish` | Atendido; roda na subida e a cada 15 minutos, e pula o treino quando não há dados novos |
+| Recepção e persistência | `ml/mqtt_ingestion.py` grava no PostgreSQL (`ml/database.py`): leituras do dispositivo na tabela `samples` e sessões rotuladas em `labelled_sessions` e `labelled_samples`, com cópia de origem em JSONL (`data/raw`). A confirmação ao broker só sai depois da gravação. Fora do Docker, o mesmo código usa SQLite | Atendido |
+| Pipeline com Airflow: ingestão, preparação e dados prontos para o treino | `ops/mlops/dags/motionlab_experiment.py`: `ingest` (bootstrap + sessões MQTT lidas do PostgreSQL, em um snapshot identificado pelo hash) → `prepare` (validação, filtro, janelas e atributos em CSV) → `new_data` → `train` → `publish` | Atendido; roda na subida e a cada 15 minutos, e pula o treino quando não há dados novos |
 | Modelo integrado ao pipeline e inferências por API | O DAG treina, registra no MLflow e publica o modelo; `ml/inference_api.py` carrega a publicação, classifica todas as janelas das sessões novas e as leituras do dispositivo, e separa a acurácia das sessões que o modelo não viu no treino | Atendido |
-| Monitoramento em tempo de execução | `GET /v1/monitor` (estado de cada serviço, ritmo da telemetria, inferências, último treino) e `GET /v1/telemetry` (leituras recentes do dispositivo), em `ml/inference_api.py` e `ml/monitoring.py` | Atendido na API; os painéis do dashboard entram na próxima revisão |
-| Dashboard interativo | MotionLab, painel Motion Intelligence: sinais ao vivo, métricas, previsões e estado do serviço | Atendido com aplicação própria (a especificação cita Streamlit/Dash como exemplos) |
+| Monitoramento em tempo de execução | `GET /v1/monitor` (estado de cada serviço, ritmo da telemetria, inferências, último treino) e `GET /v1/telemetry` (leituras recentes do dispositivo), em `ml/inference_api.py` e `ml/monitoring.py` | Atendido: a API mede e o dashboard mostra em **Motion Intelligence → Operação** (`http://127.0.0.1:8767/#intelligence/ops`), com os serviços, as leituras do dispositivo ao vivo, os indicadores e o caminho dos dados |
+| Dashboard interativo | MotionLab, painel Motion Intelligence, em quatro níveis: sinais ao vivo; modelos e experimentos (métricas, matriz de confusão, Grid Search); inferências (previsões, acerto por janela em sessões novas, linha do tempo de cada sessão); operação (dados que chegam por MQTT e passam pelo banco, serviços e pipeline em tempo de execução) | Atendido com aplicação própria (a especificação cita Streamlit/Dash como exemplos). O item sobre métricas de Projeto 6 não se aplica: o grupo não cursa a disciplina |
 | Docker Compose com execução em um único comando | `docker-compose.yml` na raiz (inclui `ops/mlops/compose.yaml`) | Atendido nesta revisão; ver limites |
 | README com equipe, nome, instruções e Google Sites | `README.md` | Atendido após o merge do branch `docs/ajustes-checkpoint` (link do Google Sites) |
-| Relatório no template SBC | `reports/relatorio_aprendizado_maquina.docx` (fonte), `.md` e `.pdf`; figuras e tabelas geradas por `python -m ml.report_assets` | Atualizado em 16/11; o PDF precisa ser reexportado do `.docx` e o grupo deve revisar |
+| Relatório no template SBC | `reports/relatorio_aprendizado_maquina.md` (texto); `.docx` e `.pdf` gerados por `python -m ml.report_document --pdf` a partir do template; figuras e `tabelas.json` gerados por `python -m ml.report_assets` | Atendido: 13 páginas, com margens, fontes, legendas e o limite de 10 linhas do resumo conferidos no PDF; os números das tabelas são conferidos contra o experimento por teste. Falta preencher os e-mails dos autores |
 
 ## O que mudou nesta revisão
 
@@ -81,7 +82,7 @@ O resultado anterior, com 5 participantes, está registrado em [entrega_am_2026-
 
 ## Limites e pendências
 
-- **Relatório SBC de AM:** [editável](../reports/relatorio_aprendizado_maquina.docx) e [texto](../reports/relatorio_aprendizado_maquina.md) atualizados em 16/11. **O PDF precisa ser reexportado do `.docx`** (Word, Google Docs ou LibreOffice) antes da entrega. O grupo deve revisar conteúdo e autoria.
+- **Relatório SBC de AM:** o [texto](../reports/relatorio_aprendizado_maquina.md) é a fonte; `python -m ml.report_document --pdf` gera o [editável](../reports/relatorio_aprendizado_maquina.docx) no template e o [PDF](../reports/relatorio_aprendizado_maquina.pdf). **Falta preencher os e-mails dos autores** (linha `PREENCHER` no início do texto) e gerar de novo. O grupo deve revisar conteúdo e autoria.
 - **Docker:** em 15/11, o Compose da raiz foi compilado e iniciado, o DAG completou as quatro tarefas e o verificador `--faults` aprovou 14 checks, incluindo KNN, AdaBoost, MLflow de hiperparâmetros e recuperação de serviços. Evidências e limites em [entrega de AM](entrega_am_2026-11-15.md). A execução foi uma demonstração simulada; não comprova desempenho físico.
 - **Dados reais:** todos os modelos foram treinados com dados simulados. A coleta com participantes segue em `docs/real_data_collection_guide.md`.
 - **Airflow:** no Compose, o DAG roda uma vez em lote. O scheduler contínuo fica no perfil `console`.

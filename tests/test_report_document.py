@@ -1,0 +1,277 @@
+"""Relatório de AM no formato SBC: leitura do Markdown, regras de formato e números conferidos contra o experimento."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+
+import pytest
+
+from ml import report_document as rd
+from ml.report_assets import LABELS
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORT = ROOT / "reports/relatorio_aprendizado_maquina.md"
+KEYS = {label: key for key, label in LABELS.items()}
+KEYS.update({label.split(" (")[0]: key for key, label in LABELS.items()})   # a Tabela 2 usa o nome sem "(baseline)"
+
+SAMPLE = """# Título do trabalho
+
+Ana Silva, Bruno Souza
+
+Instituição – Cidade, UF – Brasil
+
+`{ana,bruno}@exemplo.org`
+
+**Abstract.** One *short* paragraph.
+
+**Resumo.** Um parágrafo curto.
+
+## 1. Introdução
+
+Primeiro parágrafo
+em duas linhas.
+
+Segundo parágrafo com **negrito**.
+
+![Descrição](figuras/a.png)
+
+**Figura 1. Legenda da figura**
+
+**Tabela 1. Legenda da tabela**
+
+| Modelo | Valor<br>médio |
+|:---|---:|
+| A | 0,5 |
+
+## Referências
+
+- Autor, A. (2020). Título. *Revista*, 1(2):3–4.
+"""
+
+
+def number(value, digits):
+    """Número como aparece no relatório: vírgula decimal e sinal de menos tipográfico."""
+    text = f"{value:.{digits}f}"
+    if float(text) == 0:
+        text = text.lstrip("-")
+    return text.replace(".", ",").replace("-", "−")
+
+
+@pytest.fixture(scope="module")
+def blocks():
+    return rd.parse_markdown(REPORT.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def tables(blocks):
+    """Tabelas do relatório, pelo número: {1: (cabeçalho, linhas), ...}."""
+    return {int(re.match(r"Tabela (\d+)\.", b["caption"]).group(1)): (b["header"], b["rows"]) for b in blocks if b["kind"] == "table"}
+
+
+@pytest.fixture(scope="module")
+def experiment():
+    return json.loads((ROOT / "reports/figuras-am/tabelas.json").read_text(encoding="utf-8"))
+
+
+def test_markdown_is_split_into_the_blocks_of_the_sbc_template():
+    blocks = rd.parse_markdown(SAMPLE)
+    assert [b["kind"] for b in blocks] == ["title", "authors", "address", "email", "abstract", "abstract", "section", "paragraph",
+                                           "paragraph", "figure", "table", "section", "reference"]
+    assert blocks[3]["text"] == "{ana,bruno}@exemplo.org"
+    assert [(b["label"], b["text"]) for b in blocks[4:6]] == [("Abstract.", "One *short* paragraph."), ("Resumo.", "Um parágrafo curto.")]
+    assert blocks[7]["text"] == "Primeiro parágrafo em duas linhas."
+    assert blocks[9] == {"kind": "figure", "alt": "Descrição", "path": "figuras/a.png", "caption": "Figura 1. Legenda da figura"}
+    assert blocks[10]["header"] == ["Modelo", "Valor<br>médio"] and blocks[10]["align"] == ["left", "right"]
+    assert blocks[10]["rows"] == [["A", "0,5"]] and blocks[10]["caption"] == "Tabela 1. Legenda da tabela"
+    assert rd.parse_inline("a **b** *c*") == [("a ", False, False, False), ("b", True, False, False), (" ", False, False, False),
+                                              ("c", False, True, False)]
+    with pytest.raises(ValueError, match="sem legenda"):
+        rd.parse_markdown("## 1. Seção\n\n![x](a.png)\n\nTexto que não é legenda.")
+    with pytest.raises(ValueError, match="irregular"):
+        rd.parse_markdown("## 1. Seção\n\n**Tabela 1. Legenda**\n\n| a | b |\n|---|---|\n| 1 |")
+
+
+def test_table_columns_fit_the_page_and_never_split_a_word():
+    header = ["Modelo", "Valores avaliados", "Combinações", "F1"]
+    rows = [["Random Forest", "árvores: 25; 50; **100** · profundidade: 4; 6; **8** · mín. por folha: **1**; 2; 4", "27", "0,932"]]
+    widths = rd.column_widths(header, rows)
+    assert sum(widths) == pytest.approx(rd.TEXT_WIDTH_CM)              # só a coluna larga cedeu espaço
+    assert widths[0] > rd.text_width_cm("Random Forest") and widths[2] > rd.text_width_cm("Combinações", bold=True)
+    assert widths[1] > rd.text_width_cm("profundidade:") and widths[1] < rd.text_width_cm(rd.plain(rows[0][1]))
+    assert sum(rd.column_widths(["A", "B"], [["1", "2"]])) < 3            # tabela estreita não é esticada
+    two_lines = rd.column_widths(["Validação<br>(5 folds)"], [["0,977"]])
+    assert two_lines[0] < rd.column_widths(["Validação (5 folds)"], [["0,977"]])[0]
+    with pytest.raises(ValueError, match="larga demais"):
+        rd.column_widths(["x" * 20] * 12, [["y" * 20] * 12])
+
+
+def test_caption_is_centred_only_when_it_fits_one_line():
+    assert rd.caption_fits_one_line("Figura 5. Correlação de Pearson entre os onze atributos no desenvolvimento")
+    assert not rd.caption_fits_one_line("Figura 2. Sessão simulada de exemplo: distância ao longo do tempo, com os trechos de cada gesto")
+    assert not rd.caption_fits_one_line("W" * 45) and rd.caption_fits_one_line("i" * 45)   # mede a largura, não conta caracteres
+
+
+def test_report_has_every_part_of_the_template_in_order(blocks):
+    kinds = [b["kind"] for b in blocks]
+    assert kinds[:6] == ["title", "authors", "address", "email", "abstract", "abstract"]
+    assert [b["label"] for b in blocks[4:6]] == ["Abstract.", "Resumo."]
+    sections = [b["text"] for b in blocks if b["kind"] == "section"]
+    assert sections[-1] == "Referências"
+    assert [s.split(".")[0] for s in sections[:-1]] == [str(i) for i in range(1, len(sections))]
+    figures = [b for b in blocks if b["kind"] == "figure"]
+    captions = [b["caption"] for b in blocks if b["kind"] == "table"]
+    assert [f["caption"].split(".")[0] for f in figures] == [f"Figura {i}" for i in range(1, len(figures) + 1)]
+    assert [c.split(".")[0] for c in captions] == [f"Tabela {i}" for i in range(1, len(captions) + 1)]
+    assert all((REPORT.parent / f["path"]).is_file() for f in figures)
+    seen = ""
+    for block in blocks:                                               # figura e tabela vêm depois da primeira citação
+        if block["kind"] == "paragraph":
+            seen += " " + rd.plain(block["text"])
+        elif block["kind"] in ("figure", "table"):
+            label = block["caption"].split(".")[0]
+            assert re.search(rf"{label}\b", seen), f"{label} aparece antes de ser citada no texto"
+
+
+def test_every_citation_has_a_reference_and_every_reference_is_cited(blocks):
+    references = [rd.plain(b["text"]) for b in blocks if b["kind"] == "reference"]
+    assert references == sorted(references) and len(references) == len(set(references))
+    body = " ".join(rd.plain(b["text"]) for b in blocks if b["kind"] == "paragraph")
+    cited = set()
+    for group in re.findall(r"\[([^\]]*\d{4})\]", body):
+        for item in group.split(";"):
+            year, authors = item.strip()[-4:], item.strip()[:-4].strip()
+            first_author = re.split(r" et al\.| e ", authors)[0]
+            matches = [r for r in references if r.startswith(first_author) and f"({year})" in r]
+            assert len(matches) == 1, f"citação sem referência única: [{item.strip()}]"
+            cited.add(matches[0])
+    assert cited == set(references)
+
+
+def test_report_tables_carry_the_numbers_of_the_experiment(blocks, tables, experiment):
+    """As tabelas do texto são conferidas contra `tabelas.json`, gerado do experimento por `ml.report_assets`."""
+    stats = experiment["descriptive_statistics_development"]
+    header, rows = tables[1]
+    assert len(rows) == len(stats) == 11
+    for row in rows:
+        values = stats[row[0].split(" ")[0]]
+        assert row[1:] == [number(values[k], 2) for k in ("mean", "std", "min", "median", "max")], row[0]
+
+    search = experiment["hyperparameter_search"]
+    words = {"distance": "distância", "uniform": "uniforme"}
+
+    def chosen(value):
+        if isinstance(value, list):
+            return "×".join(str(v) for v in value)
+        if isinstance(value, str):
+            return words[value]
+        return f"{value:g}".replace(".", ",")
+
+    header, rows = tables[2]
+    assert {KEYS[row[0]] for row in rows} == set(search)
+    for row in rows:
+        family = search[KEYS[row[0]]]
+        assert re.findall(r"\*\*(.+?)\*\*", row[1]) == [chosen(v) for v in family["best_params"].values()], row[0]
+        assert row[2:] == [str(family["combinations"]), number(family["best_cv_f1_macro"], 3)], row[0]
+    total = sum(family["combinations"] for family in search.values())
+    body = " ".join(rd.plain(b["text"]) for b in blocks if b["kind"] == "paragraph")
+    assert f"{total} combinações no total" in body
+
+    folds, logo = (experiment["cross_validation"][m]["models"] for m in ("group_kfold", "leave_one_group_out"))
+    header, rows = tables[3]
+    assert {KEYS[row[0]] for row in rows} == set(experiment["holdout"])
+    for row in rows:
+        key = KEYS[row[0]]
+        test = experiment["holdout"][key]
+        assert row[1:] == [number(folds[key]["train_f1_macro_mean"], 3),
+                           f"{number(folds[key]['f1_macro_mean'], 3)} ± {number(folds[key]['f1_macro_std'], 3)}",
+                           f"{number(logo[key]['f1_macro_mean'], 3)} ± {number(logo[key]['f1_macro_std'], 3)}",
+                           number(test["f1_macro"], 3), number(100 * test["far_neutral"], 1) + "%",
+                           number(test["memory_flash_bytes"] / 1000, 1) + " kB"], row[0]
+
+    comparison = experiment["model_comparison"]
+    header, rows = tables[4]
+    best = comparison["best_model"]
+    assert rows[0] == [LABELS[best], number(comparison["mean_rank"][best], 2), "—", "—", "—", "—"]
+    assert [KEYS[row[0]] for row in rows[1:]] == [pair["model"] for pair in comparison["pairwise_vs_best"]]
+    for row, pair in zip(rows[1:], comparison["pairwise_vs_best"]):
+        assert row[1:] == [number(comparison["mean_rank"][pair["model"]], 2), number(pair["mean_f1_difference"], 3),
+                           number(pair["p_value"], 3), number(pair["p_value_holm"], 3), "sim" if pair["significant"] else "não"], row[0]
+    assert f"estatística {number(comparison['friedman']['statistic'], 2)}" in body
+
+
+def test_report_names_the_reference_experiment(blocks):
+    manifest = json.loads((ROOT / "reports/experimento/manifest.json").read_text(encoding="utf-8"))
+    body = " ".join(rd.plain(b["text"]) for b in blocks if b["kind"] == "paragraph")
+    assert manifest["experiment_id"] in body and manifest["dataset_sha256"][:8] in body
+    assert manifest["environment"]["git_head"][:7] in body and manifest["environment"]["git_dirty"] is False
+    assert f"{manifest['samples']:,}".replace(",", ".") + " leituras" in body
+    assert f"{manifest['windows']:,}".replace(",", ".") + " janelas" in body
+
+
+def test_document_follows_the_sbc_format(blocks):
+    pytest.importorskip("docx")
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Pt
+
+    document = rd.build_document(blocks, rd.TEMPLATE, REPORT.parent)
+    section = document.sections[0]
+    assert (round(section.page_width.cm, 1), round(section.page_height.cm, 1)) == (21.0, 29.7)
+    margins = (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin)
+    assert [round(m.cm, 1) for m in margins] == [3.5, 2.5, 3.0, 3.0]
+    assert not any(p.text.strip() for p in section.header.paragraphs + section.footer.paragraphs)   # sem cabeçalho, rodapé ou número
+
+    properties = document.core_properties                     # o PDF exportado mostra título e autores
+    assert (properties.title, properties.author, properties.language) == (blocks[0]["text"], blocks[1]["text"], "pt-BR")
+
+    kinds = [b["kind"] for b in blocks]
+    figures, tables = kinds.count("figure"), kinds.count("table")
+    paragraphs = document.paragraphs
+    assert len(paragraphs) == len(blocks) + figures and len(document.tables) == tables and len(document.inline_shapes) == figures
+
+    def look(paragraph):
+        run = next(r for r in paragraph.runs if r.text.strip())
+        return run.font.name, run.font.size, bool(run.font.bold), bool(run.font.italic)
+
+    title, authors, address, email, abstract, resumo = paragraphs[:6]
+    assert look(title) == ("Times", Pt(16), True, False) and title.alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert look(authors) == ("Times", Pt(12), True, False) and look(address) == ("Times", Pt(12), False, False)
+    assert look(email) == ("Courier New", Pt(10), False, False)
+    for paragraph in (abstract, resumo):
+        assert all(r.font.italic and r.font.size == Pt(12) for r in paragraph.runs)
+        fmt = paragraph.paragraph_format
+        assert round(fmt.left_indent.cm, 1) == round(fmt.right_indent.cm, 1) == 0.8 and paragraph.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
+
+    headings = [p for p in paragraphs if re.match(r"\d+\. |Referências$", p.text)]
+    assert len(headings) == kinds.count("section")
+    assert all(look(p) == ("Times", Pt(13), True, False) and p.alignment == WD_ALIGN_PARAGRAPH.LEFT for p in headings)
+
+    captions = [p for p in paragraphs if re.match(r"(Figura|Tabela) \d+\. ", p.text) and look(p)[0] == "Helvetica Neue"]
+    assert len(captions) == figures + tables
+    for paragraph in captions:
+        assert look(paragraph) == ("Helvetica Neue", Pt(10), True, False)
+        expected = WD_ALIGN_PARAGRAPH.CENTER if rd.caption_fits_one_line(paragraph.text) else WD_ALIGN_PARAGRAPH.JUSTIFY
+        assert paragraph.alignment == expected, paragraph.text
+    assert {p.alignment for p in captions} == {WD_ALIGN_PARAGRAPH.CENTER, WD_ALIGN_PARAGRAPH.JUSTIFY}
+
+    # Corpo: sem formatação direta (Times 12 justificado vem do template); recuo por tabulação só depois do 1º parágrafo da seção.
+    first = paragraphs[kinds.index("section") + 1]
+    second = paragraphs[kinds.index("section") + 2]
+    assert not first.text.startswith("\t") and second.text.startswith("\t") and first.alignment is None
+    for table in document.tables:
+        assert sum(column.width.cm for column in table.columns) <= rd.TEXT_WIDTH_CM + 0.01
+        assert all(run.font.size == Pt(10) for row in table.rows for cell in row.cells for p in cell.paragraphs for run in p.runs)
+    assert all(shape.width.cm <= rd.TEXT_WIDTH_CM + 0.01 for shape in document.inline_shapes)
+
+
+def test_committed_docx_is_the_one_generated_from_the_markdown(blocks):
+    docx = pytest.importorskip("docx")
+
+    def content(document):
+        return [p.text for p in document.paragraphs] + [cell.text for table in document.tables for row in table.rows for cell in row.cells]
+
+    built = rd.build_document(blocks, rd.TEMPLATE, REPORT.parent)
+    committed = docx.Document(str(REPORT.with_suffix(".docx")))
+    assert content(committed) == content(built), "O .docx está desatualizado: rode `python -m ml.report_document --pdf`."
+    assert len(committed.inline_shapes) == len(built.inline_shapes)
+    assert REPORT.with_suffix(".pdf").read_bytes()[:5] == b"%PDF-"

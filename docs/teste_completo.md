@@ -130,10 +130,19 @@ python -m ml.report_assets data/experiments/synthetic/$ID --output reports/figur
 ```
 
 **Esperado:** `data/models/best_model.joblib` existe e `reports/figuras-am/` tem `01_classes.png` até
-`07_matrizes.png` e `tabelas.json`.
+`09_arquitetura.png` e `tabelas.json`.
 
 > O `tabelas.json` aparece como modificado no `git status` porque o ID do experimento mudou. Não
 > precisa commitar; para descartar: `git restore reports/figuras-am/tabelas.json`.
+
+Relatório no formato SBC (opcional; requer `pip install -r requirements-notebook.txt` e, para o PDF,
+Microsoft Word ou LibreOffice):
+```bash
+python -m ml.report_document --pdf
+```
+
+**Esperado:** `reports/relatorio_aprendizado_maquina.docx` e `.pdf` regravados a partir do texto em
+`reports/relatorio_aprendizado_maquina.md`, no template da SBC.
 
 ---
 
@@ -155,7 +164,7 @@ docker compose ps -a
 
 | Serviço | Estado |
 |---|---|
-| `mqtt`, `ingest`, `mlflow`, `api`, `dashboard`, `airflow-ui` | `Up ... (healthy)` |
+| `mqtt`, `postgres`, `ingest`, `mlflow`, `api`, `dashboard`, `airflow-ui` | `Up ... (healthy)` |
 | `device` | `Up` (dispositivo simulado: publica uma leitura a cada 70 ms, sem parar) |
 | `publisher`, `airflow` | `Exited (0)` (rodam uma vez e terminam; é o comportamento correto) |
 | `airflow-init` | `Exited (0)` |
@@ -173,10 +182,11 @@ Se algum serviço não estiver assim: `docker compose logs <serviço>`.
 python ops/mlops/verify_stack.py --faults
 ```
 
-**Esperado:** 20 checks com `"status": "passed"` e o status final `passed`. O teste confere o
+**Esperado:** 26 checks com `"status": "passed"` e o status final `passed`. O teste confere o
 modelo publicado pelo Airflow, os experimentos no MLflow, a inferência por HTTP, as leituras do
-dispositivo simulado chegando à API e o monitoramento dos serviços. Depois derruba e reinicia
-serviços de propósito (tolerância a falhas); é normal ver containers reiniciando.
+dispositivo simulado chegando à API, os dados gravados no PostgreSQL e o monitoramento dos
+serviços. Depois derruba e reinicia serviços de propósito, inclusive o banco (tolerância a
+falhas); é normal ver containers reiniciando.
 
 No Windows o script usa o Docker Desktop quando o comando `docker` existe. Para a bancada com
 Docker dentro do WSL, passe `--docker wsl --compose-file /mnt/<caminho>/docker-compose.yml`.
@@ -190,6 +200,9 @@ Use sempre `127.0.0.1`, **nunca `localhost`** (o dashboard recusa `localhost` po
 | Endereço | O que conferir |
 |---|---|
 | http://127.0.0.1:8767/ | O dashboard abre (modo DEMO). Em **Motion Intelligence**, os sinais se mexem |
+| http://127.0.0.1:8767/#intelligence/ops | **Motion Intelligence → Operação**: os 6 serviços no ar, o gráfico das leituras do dispositivo da stack andando com a classe prevista em cada janela, leituras por segundo, acerto em sessões novas e o caminho dos dados até o modelo em produção |
+| http://127.0.0.1:8767/#intelligence/inference | **Inferências**: acerto por janela em sessões novas e em sessões do treino, e a linha do tempo da sessão escolhida no histórico |
+| http://127.0.0.1:8767/#intelligence/models | **Modelos e experimentos**: comparação dos modelos e as 73 combinações do Grid Search |
 | http://127.0.0.1:5000/ | MLflow: experimentos `MotionLab-demo` e `MotionLab-demo-hiperparametros`, com runs |
 | http://127.0.0.1:8080/ | Airflow, sem login: o DAG `motionlab_experiment` está ativo, com agenda de 15 minutos. Na execução que treinou, as 6 tarefas (`configuration`, `ingest`, `prepare`, `new_data`, `train`, `publish`) ficam em verde; nas execuções sem dados novos, `train` e `publish` aparecem como puladas |
 | http://127.0.0.1:8768/v1/status | API: JSON com o modelo publicado e o hash |
@@ -197,6 +210,15 @@ Use sempre `127.0.0.1`, **nunca `localhost`** (o dashboard recusa `localhost` po
 | http://127.0.0.1:8768/v1/telemetry | Leituras mais recentes do dispositivo simulado; atualize a página e os valores mudam |
 
 A interface do Airflow dispensa senha porque só é publicada em `127.0.0.1`.
+
+O banco de dados não publica porta no host. Para consultar o que chegou por MQTT:
+```bash
+docker compose exec postgres psql -U motionlab -d motionlab -c "select count(*) as leituras, max(received_at) as ultima from samples"
+docker compose exec postgres psql -U motionlab -d motionlab -c "select session_id, participant_id, samples, received_at from labelled_sessions order by received_at desc limit 5"
+```
+**Esperado:** o número de leituras cresce a cada consulta (cerca de 14 por segundo), e as sessões
+rotuladas publicadas por MQTT aparecem na segunda. Os bancos `airflow` e `mlflow`, no mesmo servidor,
+guardam os metadados do Airflow e os experimentos do MLflow.
 
 > **macOS:** se o MLflow (porta 5000) não abrir, desligue o Receptor AirPlay em Ajustes do Sistema →
 > Geral → AirDrop e Handoff.
