@@ -337,6 +337,26 @@ def build_document(blocks, template, figures_root):
     return document
 
 
+MACOS_FONT_DIRS = ("/System/Library/Fonts", "/System/Library/Fonts/Supplemental", "/Library/Fonts", "~/Library/Fonts")
+
+
+def _libreoffice_env():
+    """Ambiente do LibreOffice: no macOS, o modo headless procura fontes pelo fontconfig embutido, que
+    não enxerga as pastas do sistema e troca Times e Courier New por fontes substitutas (o PDF sai com
+    outra fonte e outra paginação). Um fonts.conf temporário aponta para as pastas de fontes do macOS."""
+    import os
+    import tempfile
+    env = dict(os.environ)
+    if sys.platform != "darwin" or "FONTCONFIG_FILE" in env:
+        return env
+    folder = Path(tempfile.mkdtemp(prefix="motionlab-fonts-"))
+    dirs = "".join(f"<dir>{Path(d).expanduser()}</dir>" for d in MACOS_FONT_DIRS)
+    (folder / "fonts.conf").write_text(f'<?xml version="1.0"?><fontconfig>{dirs}<cachedir>{folder / "cache"}</cachedir></fontconfig>',
+                                       encoding="utf-8")
+    env["FONTCONFIG_FILE"] = str(folder / "fonts.conf")
+    return env
+
+
 def export_pdf(docx_path, pdf_path):
     """Exporta o PDF pelo Word (Windows) ou pelo LibreOffice. Devolve o nome do programa usado, ou None."""
     docx_path, pdf_path = Path(docx_path).resolve(), Path(pdf_path).resolve()
@@ -350,7 +370,7 @@ def export_pdf(docx_path, pdf_path):
     office = shutil.which("soffice") or shutil.which("libreoffice")
     if office:
         result = subprocess.run([office, "--headless", "--convert-to", "pdf", "--outdir", str(pdf_path.parent), str(docx_path)],
-                                capture_output=True, text=True, timeout=180)
+                                capture_output=True, text=True, timeout=180, env=_libreoffice_env())
         produced = pdf_path.parent / (docx_path.stem + ".pdf")
         if result.returncode == 0 and produced.is_file():
             if produced != pdf_path:
