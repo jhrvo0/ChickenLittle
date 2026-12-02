@@ -198,8 +198,16 @@
   }
 
   // ================================================================== sinal ao vivo / topo
+  function renderHold() {
+    // Contagem regressiva do "segurar para voltar" no Air Slides.
+    const hold = $('slide-hold'), pr = S.live && S.live.presence;
+    const counting = S.view === 'slides' && pr && !pr.fired && pr.held_ms >= 1000;
+    hold.hidden = !counting && !(S.view === 'slides' && pr && pr.fired && pr.held_ms > 0);
+    if (counting) hold.textContent = `Segure ${Math.max(0, Math.ceil((pr.hold_ms - pr.held_ms) / 1000))} s para voltar`;
+    else if (!hold.hidden) hold.textContent = 'Voltou · tire a mão';
+  }
   function renderLive() {
-    renderConnection(); renderArm();
+    renderConnection(); renderArm(); renderHold();
     const sig = S.live && S.live.signal, fresh = S.live && S.live.age_ms !== null && S.live.age_ms < 1000;
     $('readout-distance').textContent = fresh && sig && sig.filtered_cm !== null ? formatCm(sig.filtered_cm) : '—';
     const irOn = !!(fresh && S.live.ir.active);

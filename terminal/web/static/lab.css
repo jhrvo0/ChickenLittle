@@ -759,3 +759,6 @@ details.synthetic th{font:500 9.5px/1 var(--f-mono);letter-spacing:.12em;text-tr
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Contagem do segurar-para-voltar no Air Slides */
+.slide-hold { font-size: 12px; letter-spacing: .04em; color: #ecebe6; background: rgba(169,156,240,.18); border: 1px solid rgba(169,156,240,.5); border-radius: 999px; padding: 3px 10px; }

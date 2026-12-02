@@ -52,8 +52,17 @@ def test_presence_hold_fires_once_per_stay_and_rearms_when_hand_leaves():
     t = PresenceHoldTracker(hold_ms=10000)
     assert t.push(True, 0) == [] and t.push(True, 9990) == []
     assert t.push(True, 10000) == ["LONG_HOLD"] and t.push(True, 20000) == []
-    assert t.push(False, 20100) == [] and t.push(True, 20200) == []
-    assert t.push(True, 30200) == ["LONG_HOLD"]
+    assert t.push(False, 21300) == [] and t.push(True, 21400) == []   # ausência > 1,2 s rearma
+    assert t.push(True, 31400) == ["LONG_HOLD"]
+
+
+def test_presence_hold_survives_short_false_echoes():
+    t = PresenceHoldTracker(hold_ms=10000)
+    assert t.push(True, 0) == []
+    for ts in range(70, 10000, 70):
+        # um terço das leituras é eco falso (fora da zona ou sem eco), como no sensor da bancada
+        t.push(ts % 210 != 0, ts)
+    assert t.push(True, 10010) == ["LONG_HOLD"]
 
 
 def test_approach_or_retreat_advance_and_hold_goes_back(tmp_path):
@@ -93,3 +102,15 @@ def test_long_hold_is_adjustable_and_bounded(tmp_path):
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+def test_engine_hold_counts_through_noisy_ultrasonic(tmp_path):
+    engine, clock = make(tmp_path)
+    ts = 0
+    readings = [20.0, 20.0, 201.3, 20.0, None, 64.0, 20.0, 20.0]  # ecos falsos do HC-SR04
+    for i in range(10600 // 70):
+        ts += 70
+        clock.t += 0.07
+        d = readings[i % len(readings)]
+        engine.on_frame(SensorFramePayload(d, False, 0.0, d is not None), ts)
+    assert [x for x in dispatched(engine) if x[0] == "LONG_HOLD"] == [("LONG_HOLD", "slides.prev", 1)]

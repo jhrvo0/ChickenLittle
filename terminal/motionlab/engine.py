@@ -20,7 +20,7 @@ from terminal.motionlab.actions import CATALOG, CONTEXTS, ExternalRateLimiter, K
 from terminal.motionlab.dataset import GuidedRecorder
 from terminal.motionlab.profiles import ProfileStore
 from terminal.motionlab.recognizers import DEFAULT_MODEL_PATH, HostRecognizer, build_host_recognizers
-from terminal.motionlab.signals import IrTracker, PresenceHoldTracker, SignalTracker
+from terminal.motionlab.signals import MIN_VALID_CM, IrTracker, PresenceHoldTracker, SignalTracker
 
 GESTURES = ("APPROACH", "RETREAT", "HOLD")
 MAX_FRAMES = 360
@@ -129,7 +129,10 @@ class MotionEngine:
                 self._route("ir", trigger, None, kind="sensor")
             else:
                 self._record({"source": "ir", "gesture": trigger, "confidence": None, "status": "observed"})
-        for trigger in self.presence.push(snap.present, ts_ms):
+        # Contagem do "segurar" pela leitura bruta: o filtro EMA sai da zona com um único eco falso.
+        in_zone = bool(frame.valid_ultrasonic) and frame.distance_cm is not None and \
+            MIN_VALID_CM <= frame.distance_cm <= self.signal.far_cm
+        for trigger in self.presence.push(in_zone, ts_ms):
             self._route("presence", trigger, None, kind="sensor")
         for source, rec in self.recognizers.items():
             event = rec.push(frame, ts_ms)
@@ -282,7 +285,8 @@ class MotionEngine:
             "frame_seq": self._frame_seq, "event_seq": self._event_seq, "frames": frames[-120:], "events": events[-60:],
             "signal": self.signal.snapshot.to_dict(),
             "ir": {"active": self.ir.active, "held_ms": self.ir.held_ms(self._last_ts or 0)},
-            "presence": {"held_ms": self.presence.held_ms(self._last_ts or 0), "hold_ms": self.presence.hold_ms},
+            "presence": {"held_ms": self.presence.held_ms(self._last_ts or 0), "hold_ms": self.presence.hold_ms,
+                         "fired": self.presence.fired},
             "age_ms": None if self._last_frame_host is None else round((now - self._last_frame_host) * 1000),
             "armed": self.armed, "external_enabled": self.external_enabled, "module": self.module,
             "origin": self.origin, "recording": self.recorder.status(),
