@@ -36,8 +36,8 @@ DEFAULT_PROFILES = [
     # perfil padrão só usa o IR (comando discreto deliberado) e deixa os gestos sem ação.
     {"id": "music", "name": "Música", "context": "music", "builtin": True, "bindings": {
         "IR_TAP": "music.toggle_record", "IR_HOLD": "music.next_timbre"}},
-    # Slides: aproximar OU afastar passa; manter a mão parada na zona (long_hold_ms, 10 s) volta.
-    # O motor desconta o avanço feito ao entrar com a mão e ignora o afastamento ao tirá-la.
+    # Slides: aproximar OU afastar passa; manter a mão parada na zona (long_hold_ms, 5 s) volta
+    # exatamente 1 slide a partir do atual. O afastamento ao tirar a mão depois disso é ignorado.
     {"id": "deck", "name": "Deck integrado", "context": "slides", "builtin": True, "bindings": {
         "APPROACH": "slides.next", "RETREAT": "slides.next", "LONG_HOLD": "slides.prev",
         "IR_TAP": "slides.next", "IR_HOLD": "slides.blank"}},
@@ -54,7 +54,7 @@ DEFAULT_SETTINGS = {
     "near_cm": 5.0,
     "far_cm": 45.0,
     "ir_hold_ms": 900,
-    "long_hold_ms": 10000,
+    "long_hold_ms": 5000,
 }
 
 DEFAULT_ACTIVE = {"control": "presenter", "canvas": "canvas", "music": "music", "slides": "deck"}

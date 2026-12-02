@@ -13,7 +13,7 @@
     APPROACH: {glyph: '↓', name: 'Aproximar', hint: 'mão vem em direção ao sensor', kind: 'gesture'},
     RETREAT: {glyph: '↑', name: 'Afastar', hint: 'mão se afasta do sensor', kind: 'gesture'},
     HOLD: {glyph: '■', name: 'Segurar', hint: 'mão parada na zona ativa', kind: 'gesture'},
-    LONG_HOLD: {glyph: '⏸', name: 'Segurar 10 s', hint: 'mão parada na zona pelo tempo ajustado', kind: 'gesture'},
+    LONG_HOLD: {glyph: '⏸', name: 'Segurar 5 s', hint: 'mão parada na zona pelo tempo ajustado', kind: 'gesture'},
     IR_TAP: {glyph: '•', name: 'Toque no IR', hint: 'cartão/dedo perto do IR por < 0,6 s', kind: 'ir'},
     IR_HOLD: {glyph: '◉', name: 'Toque longo no IR', hint: 'manter perto do IR', kind: 'ir'},
   };
@@ -341,7 +341,7 @@
     try {
       if (e.context === 'canvas') ensureCanvas().action(e.action);
       else if (e.context === 'music') { ensureMusic().action(e.action); renderMusic(); }
-      else if (e.context === 'slides') slidesAction(e.action, e.steps);
+      else if (e.context === 'slides') slidesAction(e.action);
     } catch (error) { toast(error.message); }
   }
 
@@ -502,10 +502,9 @@
     flash.className = 'slide-flash ' + (delta > 0 ? 'next' : 'prev'); flash.textContent = delta > 0 ? '›' : '‹';
     if (next !== S.slide) { S.slide = next; renderSlide(delta); } else renderSlide();
   }
-  function slidesAction(action, steps) {
-    const n = Math.max(1, Math.min(3, Number(steps) || 1));
-    if (action === 'slides.next') slideGo(n);
-    else if (action === 'slides.prev') slideGo(-n);
+  function slidesAction(action) {
+        if (action === 'slides.next') slideGo(1);
+    else if (action === 'slides.prev') slideGo(-1);
     else if (action === 'slides.blank') { S.slidesBlank = !S.slidesBlank; renderSlide(); }
   }
   function renderSlidesMap() {

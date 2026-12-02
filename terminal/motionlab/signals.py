@@ -90,7 +90,7 @@ class PresenceHoldTracker:
     # Só uma ausência contínua maior que isto encerra a permanência e zera a contagem.
     GAP_TOLERANCE_MS = 1200
 
-    def __init__(self, hold_ms: int = 10000) -> None:
+    def __init__(self, hold_ms: int = 5000) -> None:
         self.hold_ms = hold_ms
         self.reset()
 

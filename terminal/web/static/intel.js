@@ -4,7 +4,7 @@
    pendente). Confiança só é desenhada como barra quando é probabilística (ML/TinyML). */
 (() => {
   const GLYPH = {APPROACH: '↓', RETREAT: '↑', HOLD: '■', IR_TAP: '•', IR_HOLD: '◉', IR_ON: '+', IR_OFF: '−'};
-  const GESTURE_PT = {APPROACH: 'Aproximar', RETREAT: 'Afastar', HOLD: 'Segurar', LONG_HOLD: 'Segurar 10 s', NEUTRAL: 'Repouso', IR_TAP: 'Toque IR', IR_HOLD: 'Toque longo IR', IR_ON: 'IR ativo', IR_OFF: 'IR livre', IMPULSE: 'Impulso', DOUBLE: 'Duplo'};
+  const GESTURE_PT = {APPROACH: 'Aproximar', RETREAT: 'Afastar', HOLD: 'Segurar', LONG_HOLD: 'Segurar 5 s', NEUTRAL: 'Repouso', IR_TAP: 'Toque IR', IR_HOLD: 'Toque longo IR', IR_ON: 'IR ativo', IR_OFF: 'IR livre', IMPULSE: 'Impulso', DOUBLE: 'Duplo'};
   const SOURCE_PT = {rules: 'Regras', ml: 'ML host', device: 'TinyML', ir: 'IR', presence: 'Presença', ui: 'Interface'};
   const REASON_PT = {
     disarmed: 'gestos pausados', low_confidence: 'confiança baixa', cooldown: 'cooldown', repeat_lock: 'repetição bloqueada',

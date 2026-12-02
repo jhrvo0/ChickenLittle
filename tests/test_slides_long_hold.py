@@ -1,4 +1,4 @@
-"""Air Slides: aproximar ou afastar passa o slide; segurar a mão parada na zona (10 s) volta."""
+"""Air Slides: aproximar ou afastar passa o slide; segurar a mão parada na zona (5 s) volta 1."""
 from terminal.motionlab.actions import RecordingKeySender
 from terminal.motionlab.engine import MotionEngine
 from terminal.motionlab.profiles import DEFAULT_PROFILES, ProfileStore
@@ -38,7 +38,7 @@ def gesture(engine, name, ts):
 
 
 def dispatched(engine):
-    return [(e["gesture"], e["action"], e["steps"]) for e in engine.events if e["status"] == "dispatched"]
+    return [(e["gesture"], e["action"]) for e in engine.events if e["status"] == "dispatched"]
 
 
 def test_deck_profiles_map_both_directions_to_next_and_long_hold_to_prev():
@@ -72,24 +72,25 @@ def test_approach_or_retreat_advance_and_hold_goes_back(tmp_path):
     ts = frames(engine, clock, None, 30, ts)        # mão fora por ~2 s
     ts = frames(engine, clock, 20.0, 3, ts)
     gesture(engine, "RETREAT", ts)                   # afastar também avança
-    assert dispatched(engine) == [("APPROACH", "slides.next", 1), ("RETREAT", "slides.next", 1)]
+    assert dispatched(engine) == [("APPROACH", "slides.next"), ("RETREAT", "slides.next")]
 
 
-def test_holding_ten_seconds_goes_to_previous_slide_and_exit_does_not_advance(tmp_path):
+def test_holding_five_seconds_goes_back_exactly_one_slide_and_exit_does_not_advance(tmp_path):
     engine, clock = make(tmp_path)
+    assert engine.presence.hold_ms == 5000
     ts = frames(engine, clock, 20.0, 3, 0)
-    gesture(engine, "APPROACH", ts)                  # +1 ao entrar
-    ts = frames(engine, clock, 20.0, 9000 // 70, ts)
-    assert [d for d in dispatched(engine) if d[0] == "LONG_HOLD"] == []   # 9 s ainda não volta
-    ts = frames(engine, clock, 20.0, 1500 // 70, ts)
-    hold = [d for d in dispatched(engine) if d[0] == "LONG_HOLD"]
-    assert hold == [("LONG_HOLD", "slides.prev", 2)]  # desfaz o +1 da entrada e volta um
+    gesture(engine, "APPROACH", ts)                  # entrou com a mão: avança
+    ts = frames(engine, clock, 20.0, 4500 // 70, ts)
+    assert [d for d in dispatched(engine) if d[0] == "LONG_HOLD"] == []   # 4,5 s ainda não volta
+    ts = frames(engine, clock, 20.0, 700 // 70, ts)
+    holds = [e for e in engine.events if e["gesture"] == "LONG_HOLD" and e["status"] == "dispatched"]
+    assert len(holds) == 1 and holds[0]["action"] == "slides.prev" and "steps" not in holds[0]  # volta só 1
     gesture(engine, "RETREAT", ts)                   # tirar a mão não avança de novo
     assert engine.events[-1]["reason"] == "after_long_hold"
     ts = frames(engine, clock, None, 30, ts)        # mão fora: libera os gestos
     ts = frames(engine, clock, 20.0, 3, ts)
     gesture(engine, "APPROACH", ts)
-    assert dispatched(engine)[-1] == ("APPROACH", "slides.next", 1)
+    assert dispatched(engine)[-1] == ("APPROACH", "slides.next")
 
 
 def test_long_hold_is_adjustable_and_bounded(tmp_path):
@@ -108,9 +109,9 @@ def test_engine_hold_counts_through_noisy_ultrasonic(tmp_path):
     engine, clock = make(tmp_path)
     ts = 0
     readings = [20.0, 20.0, 201.3, 20.0, None, 64.0, 20.0, 20.0]  # ecos falsos do HC-SR04
-    for i in range(10600 // 70):
+    for i in range(5600 // 70):
         ts += 70
         clock.t += 0.07
         d = readings[i % len(readings)]
         engine.on_frame(SensorFramePayload(d, False, 0.0, d is not None), ts)
-    assert [x for x in dispatched(engine) if x[0] == "LONG_HOLD"] == [("LONG_HOLD", "slides.prev", 1)]
+    assert [x for x in dispatched(engine) if x[0] == "LONG_HOLD"] == [("LONG_HOLD", "slides.prev")]
