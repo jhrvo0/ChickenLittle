@@ -9,7 +9,7 @@ Repositório: <https://github.com/jhrvo0/ChickenLittle> · Página do projeto: <
 | Antônio Jose Paes de Andrade Junior | @AntonioPaess | Hardware, sensores e montagem |
 | Marco Antônio Maciel | @oMarcoMaciel | Aprendizado de máquina e avaliação dos modelos |
 | Jorge Dias | @Jorgedias96 | Interface e experiências interativas |
-| João Pedro Rodrigues | @Joaopdornelas | Comunicação e integração Wi-Fi/MQTT |
+| João Pedro Rodrigues | @Joaopdornelas | Comunicação e integração Wi-Fi/MQTT (só Sistemas Embarcados) |
 
 ---
 

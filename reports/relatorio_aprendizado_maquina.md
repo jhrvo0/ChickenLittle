@@ -1,10 +1,10 @@
 # MotionLab: classificação de gestos sem contato com validação por participante e pipeline de MLOps
 
-João Henrique R. V. de Oliveira, Antônio Jose Paes de Andrade Junior, Marco Antônio Maciel, Jorge Dias, João Pedro Rodrigues
+João Henrique R. V. de Oliveira, Antônio Jose Paes de Andrade Junior, Marco Antônio Maciel, Jorge Dias
 
 CESAR School – Recife, PE – Brasil
 
-`PREENCHER: e-mails dos cinco autores`
+`{jhrvo,ajpaj,magm,jjsd}@cesar.school`
 
 **Abstract.** MotionLab classifies four hand gestures from ultrasonic and infrared readings of an ESP32. On simulated data from twelve participants, we compare a logistic regression baseline and five model families using participant-grouped validation, grid search and a held-out test set. A compact MLP reached a macro F1 of 0.982 on the test set (95% CI 0.955–1.000) and the baseline 0.953 (0.903–0.988), with no significant difference across validation folds (Wilcoxon, p = 0.578). Data arrive over MQTT and are stored in PostgreSQL; Airflow retrains, tracks experiments in MLflow and publishes the model to an API and a dashboard, all with one Docker Compose command. Results describe the simulator, not physical performance.
 
