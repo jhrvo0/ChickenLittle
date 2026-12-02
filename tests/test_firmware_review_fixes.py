@@ -67,3 +67,27 @@ def test_iot_network_task_runs_on_the_wifi_core():
     assert "PRO_CPU_NUM" in call and "APP_CPU_NUM" not in call
     # Sensores e inferência continuam no APP_CPU.
     assert MAIN.count("APP_CPU_NUM") >= 5
+
+
+def _define(text: str, name: str) -> str:
+    return re.search(rf'#define\s+{name}\s+"([^"]*)"', text).group(1)
+
+
+def test_diag_status_buffer_fits_the_worst_case_diag_line():
+    # Com 384 bytes o DIAG real (~395 caracteres) perdia o campo final `mode=`.
+    body = MAIN[MAIN.index("static void format_diag_status("):]
+    body = body[:body.index("\n}\n")]
+    literals = re.findall(r'jw_puts\(&w, "([^"]*)"\)', body)
+    model = (ROOT / "firmware/gestures/tinyml_model.h").read_text(encoding="utf-8")
+    worst = (
+        sum(len(s) for s in literals)
+        + 10 * body.count("jw_put_u32(")  # uint32 com até 10 dígitos
+        + len(_define(PINOUT, "MOTIONPET_FW_VERSION"))
+        + len(_define(PINOUT, "MOTIONPET_PINOUT_STATUS"))
+        + len("off")
+        + len(_define(model, "TINYML_MODEL_NAME"))
+        + len(_define(model, "TINYML_EXPERIMENTAL_STATUS"))
+        + 19  # g_active_mode[20]
+    )
+    size = int(re.search(r"static char status_buf\[(\d+)\];", MAIN).group(1))
+    assert worst < size, (worst, size)

@@ -541,7 +541,10 @@ static void handle_serial_rx_line(const char *rx_line, char *tx_buf, size_t tx_c
     }
 
     const char *ack_msg = "ok";
-    char status_buf[384];
+    // O DIAG real passa de 384 caracteres (~400 com contadores de minutos de uso) e o pior
+    // caso, com todos os contadores em 10 digitos, fica perto de 600: com 384 o final
+    // (`mode=`) saia cortado. Estatico: so a TaskSerialComm chama, sem custo de pilha.
+    static char status_buf[640];
 
     if (parsed.kind == RX_MSG_ACQ_START) {
         if (xSemaphoreTake(g_state_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
