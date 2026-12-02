@@ -79,6 +79,36 @@ class SignalTracker:
         return self.snapshot
 
 
+class PresenceHoldTracker:
+    """Mão parada na zona ativa por `hold_ms` vira um `LONG_HOLD` (uma vez por permanência).
+
+    Usa a presença do `SignalTracker`, que já tolera falhas curtas do eco (300 ms). Tirar a mão
+    da zona rearma o gatilho.
+    """
+
+    def __init__(self, hold_ms: int = 10000) -> None:
+        self.hold_ms = hold_ms
+        self.reset()
+
+    def reset(self) -> None:
+        self._since: int | None = None
+        self._fired = False
+
+    def push(self, present: bool, ts_ms: int) -> list[str]:
+        if not present:
+            self.reset()
+            return []
+        if self._since is None:
+            self._since = ts_ms
+        if not self._fired and ts_ms - self._since >= self.hold_ms:
+            self._fired = True
+            return ["LONG_HOLD"]
+        return []
+
+    def held_ms(self, ts_ms: int) -> int:
+        return ts_ms - self._since if self._since is not None else 0
+
+
 class IrTracker:
     """Bordas do TCRT5000 viram eventos discretos: toque curto (`IR_TAP`) e toque longo (`IR_HOLD`)."""
 

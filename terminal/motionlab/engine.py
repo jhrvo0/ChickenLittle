@@ -20,7 +20,7 @@ from terminal.motionlab.actions import CATALOG, CONTEXTS, ExternalRateLimiter, K
 from terminal.motionlab.dataset import GuidedRecorder
 from terminal.motionlab.profiles import ProfileStore
 from terminal.motionlab.recognizers import DEFAULT_MODEL_PATH, HostRecognizer, build_host_recognizers
-from terminal.motionlab.signals import IrTracker, SignalTracker
+from terminal.motionlab.signals import IrTracker, PresenceHoldTracker, SignalTracker
 
 GESTURES = ("APPROACH", "RETREAT", "HOLD")
 MAX_FRAMES = 360
@@ -28,6 +28,9 @@ MAX_EVENTS = 300
 STALE_MS = 1000          # sinal mais velho que isso não autoriza ação
 ZONE_MEMORY_MS = 1200    # gesto vale se a mão esteve na zona ativa há pouco (o afastamento sai dela)
 AGREEMENT_FRAMES = 10    # ~700 ms a 70 ms/frame para casar eventos de regras e ML
+NEXT_ACTIONS = ("slides.next", "present.next")
+PREV_ACTIONS = ("slides.prev", "present.prev")
+MAX_HOLD_STEPS = 3       # LONG_HOLD volta no máximo 3 slides (1 + avanços durante a permanência)
 
 
 class MotionEngine:
@@ -41,6 +44,7 @@ class MotionEngine:
         self.recognizers = recognizers if recognizers is not None else build_host_recognizers(model_path)
         self.signal = SignalTracker()
         self.ir = IrTracker()
+        self.presence = PresenceHoldTracker()
         self.recorder = GuidedRecorder(data_root=data_root)
         self.rate = ExternalRateLimiter(clock)
         self.module = "home"
@@ -59,6 +63,8 @@ class MotionEngine:
         self._last_exec_trigger: str | None = None
         self._intervals: deque = deque(maxlen=200)
         self._last_ts: int | None = None
+        self._presence_advances = 0   # avanços de slide feitos com a mão na zona (desde que entrou)
+        self._hold_suppress = False   # depois do LONG_HOLD, ignora gestos até a mão sair da zona
         self._apply_settings()
 
     # ------------------------------------------------------------------ ciclo de vida
@@ -66,6 +72,7 @@ class MotionEngine:
         s = self.store.settings
         self.signal.configure(s["near_cm"], s["far_cm"])
         self.ir.hold_ms = int(s["ir_hold_ms"])
+        self.presence.hold_ms = int(s["long_hold_ms"])
 
     def reset(self, origin: str = "NONE") -> None:
         """Nova conexão (ou desconexão): limpa histórico de sinal e DESARMA por segurança."""
@@ -74,6 +81,9 @@ class MotionEngine:
         self.external_enabled = False
         self.signal.reset()
         self.ir.reset()
+        self.presence.reset()
+        self._presence_advances = 0
+        self._hold_suppress = False
         for rec in self.recognizers.values():
             rec.reset()
         self.frames.clear()
@@ -102,6 +112,10 @@ class MotionEngine:
         snap = self.signal.push(frame.distance_cm, frame.valid_ultrasonic, ts_ms)
         if snap.present:
             self._last_present_host = now
+        elif self._last_present_host is None or (now - self._last_present_host) * 1000 > ZONE_MEMORY_MS:
+            # A mão saiu da zona (e o afastamento de saída já passou): nova permanência.
+            self._presence_advances = 0
+            self._hold_suppress = False
         self.frames.append({
             "seq": self._frame_seq, "ts": ts_ms, "d": None if frame.distance_cm is None else round(frame.distance_cm, 2),
             "f": None if snap.filtered_cm is None else round(snap.filtered_cm, 2),
@@ -115,6 +129,8 @@ class MotionEngine:
                 self._route("ir", trigger, None, kind="sensor")
             else:
                 self._record({"source": "ir", "gesture": trigger, "confidence": None, "status": "observed"})
+        for trigger in self.presence.push(snap.present, ts_ms):
+            self._route("presence", trigger, None, kind="sensor")
         for source, rec in self.recognizers.items():
             event = rec.push(frame, ts_ms)
             if event is not None:
@@ -147,7 +163,7 @@ class MotionEngine:
         base = {"source": source, "gesture": trigger,
                 "confidence": None if confidence is None else round(float(confidence), 4),
                 "confidence_kind": "rule" if kind == "rules" else "softmax" if kind == "ml" else None}
-        if source != "ir" and source != driver:
+        if source not in ("ir", "presence") and source != driver:
             return self._record({**base, "status": "observed"})
         context = self._context()
         if context is None:
@@ -169,9 +185,11 @@ class MotionEngine:
             return "stale_signal"
         if kind == "ml" and confidence is not None and confidence < s["min_confidence"]:
             return "low_confidence"
+        if trigger in GESTURES and self._hold_suppress:
+            return "after_long_hold"
         if trigger in GESTURES and (self._last_present_host is None or (now - self._last_present_host) * 1000 > ZONE_MEMORY_MS):
             return "out_of_zone"
-        if self._last_exec_host is not None:
+        if self._last_exec_host is not None and trigger != "LONG_HOLD":
             elapsed = (now - self._last_exec_host) * 1000
             if elapsed < s["cooldown_ms"]:
                 return "cooldown"
@@ -187,11 +205,16 @@ class MotionEngine:
 
     def _execute(self, action: str, context: str, base: dict, trigger: str | None) -> dict:
         spec = CATALOG[action]
+        steps = 1
+        if trigger == "LONG_HOLD" and action in PREV_ACTIONS:
+            # Entrar com a mão já avançou o slide; voltar só 1 deixaria no mesmo lugar.
+            steps = min(MAX_HOLD_STEPS, 1 + self._presence_advances)
         if spec.kind == "external":
             if not self.rate.allow():
                 return self._record({**base, "status": "rejected", "reason": "rate_limited", "action": action, "context": context})
             try:
-                self.key_sender.send(spec.vk, spec.extended)
+                for _ in range(steps):
+                    self.key_sender.send(spec.vk, spec.extended)
             except Exception as exc:
                 return self._record({**base, "status": "rejected", "reason": f"send_failed: {exc}", "action": action, "context": context})
             status = "executed"
@@ -203,7 +226,12 @@ class MotionEngine:
         if trigger is not None:
             self._last_exec_host = self._clock()
             self._last_exec_trigger = trigger
-        entry = self._record({**base, "status": status, "action": action, "context": context})
+        if trigger in GESTURES and action in NEXT_ACTIONS:
+            self._presence_advances += 1
+        if trigger == "LONG_HOLD":
+            self._presence_advances = 0
+            self._hold_suppress = True
+        entry = self._record({**base, "status": status, "action": action, "context": context, "steps": steps})
         if spec.kind == "system":
             entry["detail"] = "armed" if self.armed else "disarmed"
         return entry
@@ -254,6 +282,7 @@ class MotionEngine:
             "frame_seq": self._frame_seq, "event_seq": self._event_seq, "frames": frames[-120:], "events": events[-60:],
             "signal": self.signal.snapshot.to_dict(),
             "ir": {"active": self.ir.active, "held_ms": self.ir.held_ms(self._last_ts or 0)},
+            "presence": {"held_ms": self.presence.held_ms(self._last_ts or 0), "hold_ms": self.presence.hold_ms},
             "age_ms": None if self._last_frame_host is None else round((now - self._last_frame_host) * 1000),
             "armed": self.armed, "external_enabled": self.external_enabled, "module": self.module,
             "origin": self.origin, "recording": self.recorder.status(),

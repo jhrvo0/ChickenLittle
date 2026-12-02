@@ -8,18 +8,20 @@
    ESP32, mostra vazio; a demonstração é sempre rotulada. */
 (() => {
   // ================================================================== núcleo puro (testado no Node)
-  const TRIGGERS = ['APPROACH', 'RETREAT', 'HOLD', 'IR_TAP', 'IR_HOLD'];
+  const TRIGGERS = ['APPROACH', 'RETREAT', 'HOLD', 'LONG_HOLD', 'IR_TAP', 'IR_HOLD'];
   const TRIGGER_INFO = {
     APPROACH: {glyph: '↓', name: 'Aproximar', hint: 'mão vem em direção ao sensor', kind: 'gesture'},
     RETREAT: {glyph: '↑', name: 'Afastar', hint: 'mão se afasta do sensor', kind: 'gesture'},
     HOLD: {glyph: '■', name: 'Segurar', hint: 'mão parada na zona ativa', kind: 'gesture'},
+    LONG_HOLD: {glyph: '⏸', name: 'Segurar 10 s', hint: 'mão parada na zona pelo tempo ajustado', kind: 'gesture'},
     IR_TAP: {glyph: '•', name: 'Toque no IR', hint: 'cartão/dedo perto do IR por < 0,6 s', kind: 'ir'},
     IR_HOLD: {glyph: '◉', name: 'Toque longo no IR', hint: 'manter perto do IR', kind: 'ir'},
   };
   const CONTEXT_PT = {control: 'Motion Control', canvas: 'Motion Canvas', music: 'Air Music', slides: 'Air Slides'};
   const VIEWS = {
-    home: {code: '00', title: 'Início'}, control: {code: '01', title: 'Motion Control'}, canvas: {code: '02', title: 'Motion Canvas'},
-    music: {code: '03', title: 'Air Music'}, slides: {code: '04', title: 'Air Slides'}, intelligence: {code: '05', title: 'Motion Intelligence'},
+    // Motion Canvas saiu da interface (02/12): sem entrada no menu, `#canvas` cai no Início.
+    home: {code: '00', title: 'Início'}, control: {code: '01', title: 'Motion Control'},
+    music: {code: '02', title: 'Air Music'}, slides: {code: '03', title: 'Air Slides'}, intelligence: {code: '04', title: 'Motion Intelligence'},
   };
   const MAX_FRAMES = 600, MAX_EVENTS = 400;
 
@@ -331,7 +333,7 @@
     try {
       if (e.context === 'canvas') ensureCanvas().action(e.action);
       else if (e.context === 'music') { ensureMusic().action(e.action); renderMusic(); }
-      else if (e.context === 'slides') slidesAction(e.action);
+      else if (e.context === 'slides') slidesAction(e.action, e.steps);
     } catch (error) { toast(error.message); }
   }
 
@@ -347,7 +349,7 @@
     if (!S.lab) return;
     const store = S.lab.store, prof = editingProfile(), list = $('profile-list');
     list.replaceChildren();
-    for (const ctx of ['control', 'slides', 'canvas', 'music']) {
+    for (const ctx of ['control', 'slides', 'music']) {
       list.append(el('li', 'eyebrow', CONTEXT_PT[ctx]));
       for (const p of profilesFor(ctx)) {
         const li = el('li'), b = el('button'); b.type = 'button';
@@ -416,6 +418,7 @@
     ['min-confidence', 'min_confidence', v => v.toLocaleString('pt-BR', {minimumFractionDigits: 2})],
     ['cooldown', 'cooldown_ms', v => `${v} ms`], ['far', 'far_cm', v => `${v} cm`], ['near', 'near_cm', v => `${v} cm`],
     ['ir-hold', 'ir_hold_ms', v => `${v} ms`],
+    ['long-hold', 'long_hold_ms', v => `${(v / 1000).toLocaleString('pt-BR')} s`],
   ];
   const sliderTimers = {};
   for (const [id, keyName, fmt] of SLIDERS) {
@@ -491,9 +494,10 @@
     flash.className = 'slide-flash ' + (delta > 0 ? 'next' : 'prev'); flash.textContent = delta > 0 ? '›' : '‹';
     if (next !== S.slide) { S.slide = next; renderSlide(delta); } else renderSlide();
   }
-  function slidesAction(action) {
-    if (action === 'slides.next') slideGo(1);
-    else if (action === 'slides.prev') slideGo(-1);
+  function slidesAction(action, steps) {
+    const n = Math.max(1, Math.min(3, Number(steps) || 1));
+    if (action === 'slides.next') slideGo(n);
+    else if (action === 'slides.prev') slideGo(-n);
     else if (action === 'slides.blank') { S.slidesBlank = !S.slidesBlank; renderSlide(); }
   }
   function renderSlidesMap() {

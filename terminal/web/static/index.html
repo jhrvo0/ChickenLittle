@@ -42,7 +42,6 @@
     <ul class="rail-list">
       <li><a href="#home" data-nav="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="rail-label">Início</span></a></li>
       <li><a href="#control" data-nav="control"><svg class="ic" aria-hidden="true"><use href="#i-control"/></svg><span class="rail-label">Motion Control</span></a></li>
-      <li><a href="#canvas" data-nav="canvas"><svg class="ic" aria-hidden="true"><use href="#i-canvas"/></svg><span class="rail-label">Motion Canvas</span></a></li>
       <li><a href="#music" data-nav="music"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg><span class="rail-label">Air Music</span></a></li>
       <li><a href="#slides" data-nav="slides"><svg class="ic" aria-hidden="true"><use href="#i-slides"/></svg><span class="rail-label">Air Slides</span></a></li>
       <li><a href="#intelligence" data-nav="intelligence"><svg class="ic" aria-hidden="true"><use href="#i-intel"/></svg><span class="rail-label">Motion Intelligence</span></a></li>
@@ -127,20 +126,16 @@
             <span class="num">01</span><svg class="ic" aria-hidden="true"><use href="#i-control"/></svg>
             <span class="name">Motion Control</span><span class="verb">gesto → ação</span>
           </a>
-          <a class="module-entry" href="#canvas" data-nav-card="canvas">
-            <span class="num">02</span><svg class="ic" aria-hidden="true"><use href="#i-canvas"/></svg>
-            <span class="name">Motion Canvas</span><span class="verb">distância → luz</span>
-          </a>
           <a class="module-entry" href="#music" data-nav-card="music">
-            <span class="num">03</span><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>
+            <span class="num">02</span><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>
             <span class="name">Air Music</span><span class="verb">distância → nota</span>
           </a>
           <a class="module-entry" href="#slides" data-nav-card="slides">
-            <span class="num">04</span><svg class="ic" aria-hidden="true"><use href="#i-slides"/></svg>
+            <span class="num">03</span><svg class="ic" aria-hidden="true"><use href="#i-slides"/></svg>
             <span class="name">Air Slides</span><span class="verb">gesto → slide</span>
           </a>
           <a class="module-entry" href="#intelligence" data-nav-card="intelligence">
-            <span class="num">05</span><svg class="ic" aria-hidden="true"><use href="#i-intel"/></svg>
+            <span class="num">04</span><svg class="ic" aria-hidden="true"><use href="#i-intel"/></svg>
             <span class="name">Motion Intelligence</span><span class="verb">regras × ML × TinyML</span>
           </a>
         </nav>
@@ -209,6 +204,10 @@
           <div class="field range">
             <label for="ir-hold">Toque longo no IR <output id="ir-hold-out">900 ms</output></label>
             <input type="range" id="ir-hold" min="500" max="3000" step="50">
+          </div>
+          <div class="field range">
+            <label for="long-hold">Segurar para voltar slide <output id="long-hold-out">10 s</output></label>
+            <input type="range" id="long-hold" min="3000" max="30000" step="500">
           </div>
           <label class="check"><input type="checkbox" id="repeat-lock"> Bloquear gesto repetido</label>
         </aside>
