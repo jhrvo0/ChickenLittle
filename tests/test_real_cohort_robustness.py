@@ -132,3 +132,19 @@ def test_participant_exclusion_moves_a_person_to_the_stress_test(tmp_path):
     assert applied == [{"participant_id": "p05", "samples": len(other), "reason": "objeto parado na zona", "use": "stress_test"}]
     stress, entries = load_stress_records(tmp_path)
     assert {r.participant_id for r in stress} == {"p05"} and entries[0]["use"] == "stress_test"
+
+
+def test_dashboard_summary_shows_the_versioned_real_experiment(tmp_path):
+    """Sem execução real na pasta da stack, a API mostra o experimento real versionado em reports/."""
+    from pathlib import Path
+    from ml.inference_api import DEFAULT_REFERENCE_RUNS, evaluation_summary
+
+    root = Path(__file__).resolve().parents[1]
+    summary = evaluation_summary(tmp_path, {"real": root / DEFAULT_REFERENCE_RUNS["real"]})
+    real = summary["real"]
+    manifest = json.loads((root / "reports/experimento_real/manifest.json").read_text(encoding="utf-8"))
+    assert real["status"] == "evaluated" and real["source"] == "versioned_reference"
+    assert real["experiment_id"] == manifest["experiment_id"] and real["software_only"] is False
+    assert real["selected_model"] == "mlp_compact" and "mlp_compact" in real["metrics"]
+    assert summary["synthetic"]["status"] == "pending"           # as outras origens não herdam nada
+    assert evaluation_summary(tmp_path, {})["real"]["status"] == "pending"

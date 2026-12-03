@@ -6,6 +6,8 @@ RUN pip install --no-cache-dir -r /tmp/motionlab-server.lock
 COPY ml ./ml
 COPY terminal ./terminal
 COPY simulator ./simulator
+# Experimento com dados reais versionado: o painel mostra os resultados da coorte real.
+COPY reports/experimento_real ./reports/experimento_real
 RUN pip install --no-cache-dir --no-deps .
 ENV PYTHONUNBUFFERED=1
 ENV OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1

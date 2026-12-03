@@ -25,26 +25,46 @@ from ml.training.trainer import load_trained_bundle
 from ml.deployment import resolve_deployment
 
 
-def evaluation_summary(root):
+# Experimentos versionados no repositório, mostrados quando a pasta de experimentos não tem um desta
+# origem: o experimento com dados reais roda fora da stack (a coleta é feita com a placa) e fica em
+# reports/experimento_real com manifesto e avaliação.
+DEFAULT_REFERENCE_RUNS = {"real": Path("reports/experimento_real")}
+
+
+def _run_files(root, cohort, references):
+    """Pasta com manifest.json e evaluation.json da origem: a última execução local ou a versionada."""
+    folder = Path(root) / cohort
+    try:
+        latest = json.loads((folder / "latest.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        reference = (references or {}).get(cohort)
+        if reference is not None and (Path(reference) / "manifest.json").is_file():
+            run = Path(reference)
+            return run, json.loads((run / "manifest.json").read_text(encoding="utf-8"))["experiment_id"], "versioned_reference"
+        raise
+    run_id = latest["experiment_id"]
+    if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+        raise ValueError("Identificador inválido.")
+    return folder / run_id, run_id, "experiments_root"
+
+
+def evaluation_summary(root, references=None):
+    references = references or {}
     result = {"schema_version": 1, "physical_validation": "pending"}
     for cohort in COHORT_ORIGIN:
         item = {"status": "pending", "cohort": cohort, "metrics": None,
                 "message": "Nenhum experimento completo para esta origem."}
         try:
-            folder = Path(root) / cohort
-            latest = json.loads((folder / "latest.json").read_text(encoding="utf-8"))
-            run_id = latest["experiment_id"]
-            if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
-                raise ValueError("Identificador inválido.")
-            manifest = json.loads((folder / run_id / "manifest.json").read_text(encoding="utf-8"))
-            report = json.loads((folder / run_id / "evaluation.json").read_text(encoding="utf-8"))
+            run, run_id, source = _run_files(root, cohort, references)
+            manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+            report = json.loads((run / "evaluation.json").read_text(encoding="utf-8"))
             if manifest["status"] != "complete" or manifest["cohort"] != cohort or report["cohort"] != cohort:
                 raise ValueError("Manifesto incompatível.")
             if manifest["data_origin"] != COHORT_ORIGIN[cohort] or report["is_synthetic"] != (cohort != "real"):
                 raise ValueError("Origem do relatório incompatível.")
             if manifest["dataset_sha256"] != report["dataset_sha256"] or report["experiment_id"] != run_id:
                 raise ValueError("Relatório não corresponde ao manifesto.")
-            item = {"status": "evaluated", "cohort": cohort, "experiment_id": run_id,
+            item = {"status": "evaluated", "cohort": cohort, "experiment_id": run_id, "source": source,
                     "dataset_sha256": manifest["dataset_sha256"], "evaluation_scope": "grouped_holdout",
                     "selected_model": manifest["selected_model"], "metrics": {
                         name: {**metrics, "far_neutral": {
@@ -72,6 +92,7 @@ class InferenceService:
         if model_path and deployment:
             raise ValueError("Escolha --model ou --deployment.")
         self.experiments_root = Path(experiments_root)
+        self.reference_runs = {}   # o main() liga DEFAULT_REFERENCE_RUNS; uso em código passa o que quiser
         self.bundle = load_trained_bundle(model_path) if model_path is not None else None
         if self.bundle and (tuple(self.bundle.feature_names) != FEATURE_NAMES or self.bundle.preprocessing_config.schema_version != ML_SCHEMA_VERSION):
             raise ValueError("Bundle incompatível com o contrato de features v1.")
@@ -338,7 +359,7 @@ def create_server(service, host="127.0.0.1", port=8768):
             if self.path in ("/health", "/v1/status"):
                 self.reply(200, service.status())
             elif self.path == "/v1/evaluations":
-                self.reply(200, evaluation_summary(service.experiments_root))
+                self.reply(200, evaluation_summary(service.experiments_root, service.reference_runs))
             elif self.path == "/v1/predictions":
                 self.reply(200, service.predictions())
             elif self.path == "/v1/telemetry":
@@ -374,6 +395,9 @@ def main(argv=None):
     parser.add_argument("--watch-iot-db", help="SQLite IoT isolado: inferência sem rótulos, sem treino/avaliação.")
     parser.add_argument("--predictions", help="JSON local das previsões automáticas.")
     parser.add_argument("--experiments-root", default="data/experiments")
+    parser.add_argument("--reference-run", action="append", default=[], metavar="ORIGEM=PASTA",
+                        help="Experimento versionado mostrado quando a origem não tem execução local "
+                             "(padrão: real=reports/experimento_real).")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8768)
     parser.add_argument("--ui-origin", action="append", help="Origem adicional permitida para o frontend local.")
@@ -384,6 +408,12 @@ def main(argv=None):
     if (args.watch_raw_root or args.watch_iot_db or os.environ.get("MOTIONLAB_DATABASE_URL")) and not args.predictions:
         parser.error("--watch-raw-root/--watch-iot-db exige --predictions")
     service = InferenceService(args.model, args.experiments_root, origins, deployment=args.deployment, predictions=args.predictions)
+    service.reference_runs = dict(DEFAULT_REFERENCE_RUNS)
+    for item in args.reference_run:
+        cohort, _, folder = item.partition("=")
+        if cohort not in COHORT_ORIGIN or not folder:
+            parser.error("--reference-run usa ORIGEM=PASTA, com ORIGEM real, synthetic ou demo")
+        service.reference_runs[cohort] = Path(folder)
     # A URL do banco traz a senha: vem só do ambiente do processo. Com ela, a telemetria é lida do PostgreSQL.
     service.database_url = os.environ.get("MOTIONLAB_DATABASE_URL") or None
     iot_source = service.database_url or args.watch_iot_db
