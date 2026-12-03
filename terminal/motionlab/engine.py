@@ -42,7 +42,7 @@ class MotionEngine:
         self.signal = SignalTracker()
         self.ir = IrTracker()
         self.presence = PresenceHoldTracker()
-        self.recorder = GuidedRecorder(data_root=data_root)
+        self.recorder = GuidedRecorder(data_root=data_root, clock=clock)
         self.rate = ExternalRateLimiter(clock)
         self.module = "home"
         self.armed = False

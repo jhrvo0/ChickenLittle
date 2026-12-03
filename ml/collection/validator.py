@@ -76,6 +76,7 @@ def validate_session_records(
     dts: list[int] = []
     invalid_count = 0
     gesture_samples = gesture_invalid = 0
+    gesture_segments: dict[int, list[int]] = {}   # trecho de gesto -> [amostras, sem eco]
     unknown_labels: set[str] = set()
 
     for idx, rec in enumerate(records):
@@ -89,6 +90,9 @@ def validate_session_records(
         if rec.capture_segment is not None and rec.label != "NEUTRAL":
             gesture_samples += 1
             gesture_invalid += int(invalid)
+            counts = gesture_segments.setdefault(rec.capture_segment, [0, 0])
+            counts[0] += 1
+            counts[1] += int(invalid)
         if invalid:
             invalid_count += 1
         elif not (2.0 <= rec.distance_cm <= 400.0):
@@ -116,9 +120,12 @@ def validate_session_records(
 
     inv_ratio = invalid_count / n
     if gesture_samples:
-        gesture_ratio = gesture_invalid / gesture_samples
-        if gesture_ratio > max_invalid_ratio:
-            errors.append(f"Leituras sem eco nos gestos ({gesture_ratio:.1%}) excedem o limite ({max_invalid_ratio:.1%}).")
+        # Por trecho: o segurar (10 s) tem muito mais amostras que aproximar e afastar (2 s) e, somado,
+        # esconderia um trecho curto sem nenhuma leitura útil.
+        bad = {seg: c[1] / c[0] for seg, c in sorted(gesture_segments.items()) if c[1] / c[0] > max_invalid_ratio}
+        if bad:
+            detail = ", ".join(f"trecho {seg}: {ratio:.0%}" for seg, ratio in bad.items())
+            errors.append(f"Leituras sem eco acima do limite ({max_invalid_ratio:.0%}) em trechos de gesto ({detail}).")
         elif inv_ratio > 0.20:
             warnings.append(f"Leituras sem eco na sessão: {inv_ratio:.1%}, incluindo o repouso.")
     elif inv_ratio > max_invalid_ratio:

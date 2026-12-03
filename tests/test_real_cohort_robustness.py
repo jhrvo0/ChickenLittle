@@ -64,3 +64,34 @@ def test_cross_validation_marks_a_model_that_cannot_fit_instead_of_crashing(tmp_
     assert all(f["status"] == "failed" for f in result["models"]["never"]["folds"])
     assert result["models"]["decision_tree"]["valid_folds"] == result["n_splits"]
     assert np.isfinite(result["models"]["decision_tree"]["f1_macro_mean"])
+
+
+def _gesture_session(approach_valid):
+    """Sessão por etapas: 28 amostras de aproximação (válidas ou não) e 142 de segurar válidas."""
+    out = []
+    for seg, label, n, valid in ((2, "APPROACH", 28, approach_valid), (6, "HOLD", 142, True)):
+        for _ in range(n):
+            out.append(RawSampleRecord(participant_id="p01", session_id="s1", sample_idx=len(out),
+                                       ts_ms=70 * (len(out) + 1) + 1000 * seg, label=label,
+                                       distance_cm=20.0 if valid else None, valid_ultrasonic=valid,
+                                       ir_detected=False, capture_segment=seg))
+    return out
+
+
+def test_validator_rejects_a_short_gesture_segment_without_echo_even_if_hold_is_fine():
+    from ml.collection.validator import validate_session_records
+
+    assert validate_session_records(_gesture_session(True)).valid
+    report = validate_session_records(_gesture_session(False))
+    assert not report.valid and any("trecho 2" in e for e in report.errors)
+
+
+def test_csv_keeps_capture_segments_and_old_layout_without_them(tmp_path):
+    from ml.collection.collector import SAMPLE_CSV_FIELDS, save_session_csv
+    from ml.preprocessing.windowing import load_raw_records_from_path
+
+    records = _gesture_session(True)
+    path = save_session_csv(records, tmp_path / "s.csv")
+    assert [r.capture_segment for r in load_raw_records_from_path(path)] == [r.capture_segment for r in records]
+    old = save_session_csv(_records("s2", [None]), tmp_path / "old.csv")
+    assert old.read_text(encoding="utf-8").splitlines()[0].split(",") == list(SAMPLE_CSV_FIELDS)
