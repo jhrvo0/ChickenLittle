@@ -30,3 +30,23 @@ def test_held_out_person_never_trains_and_every_regime_is_scored(tmp_path):
         assert mlp["valid_folds"] == 3 and 0.0 <= mlp["f1_macro_mean"] <= 1.0
         low, high = mlp["pooled_f1_macro_ci95"]
         assert low <= mlp["pooled_f1_macro"] <= high
+
+
+def test_nested_tuning_chooses_hyperparameters_without_the_held_out_person(tmp_path, monkeypatch):
+    """Com --tune, cada rodada escolhe os hiperparâmetros só com o treino dela (grade reduzida no teste)."""
+    import ml.validation as validation
+
+    small = {"logistic_regression_baseline": {"lr_c": [1.0, 10.0]}, "decision_tree": {"dt_max_depth": [3, 5]},
+             "random_forest": {"rf_n_estimators": [10]}, "mlp_compact": {"mlp_hidden_layers": [(16,)]},
+             "knn": {"knn_n_neighbors": [3, 5]}, "adaboost": {"ada_n_estimators": [25]}}
+    monkeypatch.setitem(validation.SEARCH_PROFILES, "compact", small)
+    real = _windows(tmp_path, "real", 3, 7)
+    real = [w.__class__(**{**w.__dict__, "participant_id": "r" + w.participant_id}) for w in real]
+    sim = _windows(tmp_path, "sim", 3, 8)
+    result = compare_sources(real, sim, TrainingConfig(include_extended_candidates=True, include_learned_baseline=True),
+                             n_resamples=20, tune_profile="compact")
+    assert result["hyperparameter_selection"] == "nested_grid_search_per_fold_and_regime"
+    for fold in result["folds"]:
+        for regime in REGIMES:
+            chosen = fold["regimes"][regime]["hyperparameters"]
+            assert chosen["decision_tree"]["dt_max_depth"] in (3, 5) and chosen["knn"]["knn_n_neighbors"] in (3, 5)

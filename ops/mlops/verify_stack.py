@@ -16,7 +16,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 
 from ml.collection.synthetic import generate_synthetic_session
 from ml.experiment import dataset_digest
@@ -130,10 +131,16 @@ def verify(args):
         assert state["trained_on"] == ["synthetic_simulator"]
         record("api_ready_after_airflow_publication", experiment_id=state["experiment_id"], model_sha256=state["model_sha256"])
         evaluations = http("/v1/evaluations")[1]
-        assert evaluations["real"]["status"] == "pending" and evaluations["real"]["metrics"] is None
+        # A coorte real não treina dentro da stack (a coleta é feita com a placa): a API mostra o
+        # experimento real versionado em reports/experimento_real, com o mesmo id e hash do repositório.
+        real, reference = evaluations["real"], json.loads((ROOT / "reports/experimento_real/manifest.json").read_text(encoding="utf-8"))
+        assert real["status"] == "evaluated" and real.get("source") == "versioned_reference" and real["software_only"] is False
+        assert real["experiment_id"] == reference["experiment_id"] and real["dataset_sha256"] == reference["dataset_sha256"]
+        assert reference["selected_model"] in real["metrics"] and real["experiment_id"] != state["experiment_id"]
         assert evaluations["demo"]["status"] == "evaluated" and evaluations["demo"]["tracking"]["status"] == "logged"
         assert "logistic_regression_baseline" in evaluations["demo"]["metrics"]
-        record("evaluations_and_mlflow", models=list(evaluations["demo"]["metrics"]), run_id=evaluations["demo"]["tracking"]["run_id"], real="pending")
+        record("evaluations_and_mlflow", models=list(evaluations["demo"]["metrics"]), run_id=evaluations["demo"]["tracking"]["run_id"],
+               real=real["experiment_id"])
         orchestration = evaluations["demo"].get("orchestration")
         assert orchestration and orchestration["engine"] == "apache_airflow", "Experimento publicado não registra o DAG de origem."
         airflow_run = json.loads(compose("run", "--rm", "--no-deps", "--entrypoint", "python", "airflow", "/workspace/ops/mlops/inspect_airflow_run.py", orchestration["run_id"]))

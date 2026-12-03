@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "software_only": true,
+  "checks": [
+    {
+      "check": "api_ready_after_airflow_publication",
+      "status": "passed",
+      "experiment_id": "20261203T033443_ec837a9d",
+      "model_sha256": "a177d71442502a88ec4844644f8a048d42ac5156d46916a2b7eca94a99dc9ab4"
+    },
+    {
+      "check": "evaluations_and_mlflow",
+      "status": "passed",
+      "models": [
+        "rule_baseline",
+        "decision_tree",
+        "random_forest",
+        "mlp_compact",
+        "knn",
+        "adaboost",
+        "logistic_regression_baseline"
+      ],
+      "run_id": "7864ca4ab0b04ad7b88db2b54424b61b",
+      "real": "20261203T185532_747c47b8"
+    },
+    {
+      "check": "hyperparameter_search_logged",
+      "status": "passed",
+      "experiment": "3"
+    },
+    {
+      "check": "model_registry_alias",
+      "status": "passed",
+      "registered_model": "motionlab-gesture-classifier",
+      "version": "1",
+      "alias": "producao"
+    },
+    {
+      "check": "identified_airflow_run_and_mlflow_children",
+      "status": "passed",
+      "airflow": {
+        "run_id": "manual__2026-12-03T03:34:36.253368+00:00",
+        "state": "success",
+        "tasks": {
+          "configuration": "success",
+          "ingest": "success",
+          "prepare": "success",
+          "new_data": "success",
+          "train": "success",
+          "publish": "success"
+        }
+      },
+      "finished_mlflow_children": 5,
+      "saved_models": 5,
+      "baseline_runs": [
+        "baseline-20261203T033443_ec837a9d",
+        "logistic_regression_baseline",
+        "rule_baseline"
+      ]
+    },
+    {
+      "check": "dashboard_backend_consumes_api",
+      "status": "passed",
+      "visual_integration": "manual_review"
+    },
+    {
+      "check": "invalid_http_input_rejected",
+      "status": "passed",
+      "http_status": 400
+    },
+    {
+      "check": "http_inference_and_dashboard_proxy_match",
+      "status": "passed",
+      "label": "NEUTRAL",
+      "input_origin": "demo",
+      "trained_on": [
+        "synthetic_simulator"
+      ]
+    },
+    {
+      "check": "mqtt_duplicate_deduplicated",
+      "status": "passed",
+      "session_id": "mqtt_demo_p01_42_53caac32",
+      "dataset_sha256": "603d131a8eb9fb16f05df4656566fb725de78acb76086b5846f8501c3f9a0284"
+    },
+    {
+      "check": "invalid_conflicting_and_wrong_topic_mqtt_do_not_change_corpus",
+      "status": "passed"
+    },
+    {
+      "check": "new_mqtt_session_automatically_reaches_dashboard_backend",
+      "status": "passed",
+      "session_id": "verify_new_0a16f117",
+      "label": "NEUTRAL",
+      "model_sha256": "a177d71442502a88ec4844644f8a048d42ac5156d46916a2b7eca94a99dc9ab4"
+    },
+    {
+      "check": "every_window_of_new_session_is_classified",
+      "status": "passed",
+      "windows": 84,
+      "evaluated_windows": 81,
+      "window_accuracy": 1.0
+    },
+    {
+      "check": "simulated_device_stream_reaches_api",
+      "status": "passed",
+      "device_id": "sim_esp32_01",
+      "last_sample_idx": 307074,
+      "live_label": "APPROACH"
+    },
+    {
+      "check": "runtime_monitor_reports_services_and_flow",
+      "status": "passed",
+      "services": {
+        "api": "up",
+        "mqtt": "up",
+        "postgres": "up",
+        "mlflow": "up",
+        "airflow": "up",
+        "dashboard": "up"
+      },
+      "samples_per_second": 14.5,
+      "unseen_window_accuracy": 1.0
+    },
+    {
+      "check": "dashboard_shows_runtime_monitoring_and_device_stream",
+      "status": "passed",
+      "services": 6,
+      "live_label": "APPROACH"
+    },
+    {
+      "check": "airflow_scheduler_and_ui_running",
+      "status": "passed",
+      "metadatabase": "healthy",
+      "scheduler": "healthy",
+      "triggerer": "healthy",
+      "dag_processor": "healthy"
+    },
+    {
+      "check": "mqtt_data_stored_in_postgres_and_read_by_airflow",
+      "status": "passed",
+      "telemetry_rows": 201090,
+      "labelled_sessions": 6,
+      "training_snapshot_source": "postgresql"
+    },
+    {
+      "check": "airflow_and_mlflow_metadata_in_postgres",
+      "status": "passed",
+      "dag_runs": 74,
+      "mlflow_experiments": 7,
+      "model_versions": 2
+    }
+  ],
+  "status": "passed"
+}

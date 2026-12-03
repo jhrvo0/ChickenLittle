@@ -195,3 +195,21 @@ def test_web_server_stays_quiet_when_the_browser_hangs_up(capsys):
     except ValueError:
         server.handle_error(None, ("127.0.0.1", 1))
     assert "ValueError" in capsys.readouterr().err
+
+
+def test_seed_variation_and_velocity_ablation_report_every_learned_model(tmp_path):
+    from ml.collection.synthetic import generate_synthetic_corpus
+    from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
+    from ml.robustness import seed_variation, velocity_ablation
+    from ml.training.models import TrainingConfig
+
+    generate_synthetic_corpus(tmp_path / "a", n_participants=3, sessions_per_participant=1, seed=2, write_csv=False)
+    generate_synthetic_corpus(tmp_path / "b", n_participants=2, sessions_per_participant=1, seed=4, write_csv=False)
+    dev = preprocess_records(load_raw_records_from_path(tmp_path / "a"))
+    other = preprocess_records(load_raw_records_from_path(tmp_path / "b"))
+    cfg = TrainingConfig()
+    seeds = seed_variation(dev, other, cfg, seeds=(0, 1))
+    assert seeds["mlp_compact"]["seeds"] == [0, 1] and seeds["mlp_compact"]["min"] <= seeds["mlp_compact"]["max"]
+    ablation = velocity_ablation(other, dev, cfg)
+    assert ablation["dropped"] == ["v_peak"] and "rule_baseline" not in ablation["models"]
+    assert set(ablation["models"]["mlp_compact"]["per_person"]) == {w.participant_id for w in other}

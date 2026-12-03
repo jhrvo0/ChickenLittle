@@ -366,4 +366,16 @@ def test_real_cohort_tables_carry_the_numbers_of_the_real_experiment(blocks, tab
     stress = manifest["stress_test"]["models"]
     assert all(m["false_activation_rate_neutral"] == 1.0 for m in stress.values())
     f1 = [m["f1_macro"] for m in stress.values()]
-    assert f"entre {number(min(f1), 2)} e {number(max(f1), 2)}" in body
+    assert f"entre {number(min(f1), 2)} e {number(max(f1), 2)}" in body           # modelo final de cada família
+    regimes = [m["f1_macro"] for r in comparison["stress_test"]["regimes"].values() for m in r.values() if "f1_macro" in m]
+    assert f"nos três regimes do comparativo, entre {number(min(regimes), 2)} e {number(max(regimes), 2)}" in body
+    assert comparison["hyperparameter_selection"] == "nested_grid_search_per_fold_and_regime"
+
+    robustness = json.loads((ROOT / "reports/experimento_real/robustez.json").read_text(encoding="utf-8"))
+    seeds = robustness["seed_variation"]["mlp_compact"]
+    assert (f"{number(seeds['mean'], 3)} ± {number(seeds['std'], 3)} (de {number(seeds['min'], 3)} a "
+            f"{number(seeds['max'], 3)})") in body
+    assert seeds["min"] > robustness["seed_variation"]["logistic_regression_baseline"]["max"]   # pior caso supera o baseline
+    restored = robustness["exclusion_sensitivity"]
+    assert (f"de {number(restored['with_exclusions']['mlp_compact']['mean'], 3)} a "
+            f"{number(restored['segments_restored']['mlp_compact']['mean'], 3)}") in body

@@ -38,7 +38,7 @@ As capturas mostram [Início](docs/capturas-motionlab/01-inicio-demo.jpg), [sina
 - **Air Slides:** apresentação integrada ou envio de teclas para a janela em foco.
 - **Motion Intelligence:** sinais, comparação de reconhecedores, coleta e resultados de inferência e avaliação, com indicação de origem e disponibilidade.
 
-As regras são a fonte padrão dos gestos. O modelo no host e o TinyML embarcado são selecionáveis; os modelos existentes foram treinados com dados sintéticos. A experiência legada inclui o pet e o jogo Pet Launch.
+As regras são a fonte padrão dos gestos. O modelo no host e o TinyML embarcado são selecionáveis. O TinyML gravado no firmware foi treinado no simulador; o modelo do host usa a MLP do experimento com dados reais de seis pessoas ([reports/experimento_real/](reports/experimento_real/README.md)), que fica em `data/models/`, fora do Git. A experiência legada inclui o pet e o jogo Pet Launch.
 
 ## Arquitetura
 
@@ -90,13 +90,21 @@ Dashboard em [127.0.0.1:8767](http://127.0.0.1:8767/), API em [127.0.0.1:8768](h
 
 ## Treinamento e avaliação
 
-O experimento separa grupos de desenvolvimento e teste, compara modelos e registra origem, configuração e artefatos. Após instalar as dependências de ML/MLOps, o comando abaixo roda o experimento de referência sobre o dataset bootstrap **simulado**, versionado em `data/bootstrap/`, sem escrever no firmware. Leva cerca de 10 minutos:
+O experimento separa grupos de desenvolvimento e teste, compara modelos e registra origem, configuração e artefatos. Há duas coortes versionadas: a **simulada** (`data/bootstrap/`), em que o protocolo foi desenvolvido, e a **real** (`data/real/`), com 18.505 leituras de seis pessoas gravadas com a ESP32. Após instalar as dependências de ML/MLOps:
 
 ```powershell
+# coorte real (cerca de 11 minutos): experimento, comparativo simulado × real × misto, robustez, figuras e inferências
+.\.venv\Scripts\python.exe -m ml.experiment --raw-dir data/real --cohort real --extended-models --learned-baseline --search grid --leave-one-group-out --refit-development --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db
+.\.venv\Scripts\python.exe -m ml.sim2real --real-dir data/real --synthetic-dir data/bootstrap --training-from reports/experimento_real/manifest.json --tune compact --workers 4 --output reports/experimento_real/sim2real.json
+.\.venv\Scripts\python.exe -m ml.robustness --output reports/experimento_real/robustez.json
+
+# coorte simulada
 .\.venv\Scripts\python.exe -m ml.experiment --raw-dir data/bootstrap --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db
 ```
 
-As opções comparam árvore de decisão, Random Forest, MLP, KNN e AdaBoost com o baseline de regressão logística e com as regras, fazem Grid Search de hiperparâmetros com validação agrupada por participante e rodam LeaveOneGroupOut. A grade completa (151 combinações) é o padrão; `--search-profile compact` usa a grade reduzida do retreino do Airflow (49 combinações). Sem compilador C, retire `--verify-cpp`. Os resultados ficam em `data/experiments/synthetic/`, ignorado pelo Git; o registro do experimento de referência está em [reports/experimento/](reports/experimento/README.md). Requisitos, resultados e limites metodológicos estão em [docs/aprendizado_maquina.md](docs/aprendizado_maquina.md); as dependências adicionais, no [ambiente de ML/MLOps](docs/motionlab_mlops.md#ambiente-local-reproduzível). Esses resultados descrevem o cenário sintético; não medem generalização para gestos físicos. A coleta real requer autorização, identificação de origem e cuidado com dados de participantes.
+As opções comparam árvore de decisão, Random Forest, MLP, KNN e AdaBoost com o baseline de regressão logística e com as regras, fazem Grid Search de hiperparâmetros com validação agrupada por participante e rodam LeaveOneGroupOut. A grade completa tem 194 combinações e é o padrão; `--search-profile compact` usa a grade reduzida do retreino do Airflow (49 combinações). O experimento simulado de referência do relatório foi executado no commit `b3cacfb`, com a grade da época (151 combinações); para reproduzi-lo exatamente, use aquele commit. Sem compilador C, retire `--verify-cpp`. Os resultados ficam em `data/experiments/`, ignorado pelo Git; os registros versionados estão em [reports/experimento_real/](reports/experimento_real/README.md) e [reports/experimento/](reports/experimento/README.md). Requisitos, resultados e limites metodológicos estão em [docs/aprendizado_maquina.md](docs/aprendizado_maquina.md); as dependências adicionais, no [ambiente de ML/MLOps](docs/motionlab_mlops.md#ambiente-local-reproduzível).
+
+Com dados reais, a MLP que cabe na ESP32 obteve F1-macro de 0,841 numa pessoa nunca vista (0,818 ± 0,021 em dez sementes), e treinar só com o simulado rende menos que regras fixas. A coleta real exige autorização dos participantes e identificação só por código.
 
 ## Testes e reprodutibilidade
 
@@ -113,7 +121,7 @@ O build requer PlatformIO no ambiente virtual (`python -m pip install platformio
 
 ## Estado e limites
 
-- A interface e os fluxos de software estão implementados; a validação física completa, o desempenho dos gestos com participantes e ensaios longos do fluxo IoT permanecem pendentes.
+- A interface e os fluxos de software estão implementados. O desempenho com participantes foi medido offline, na coorte real de seis pessoas; a latência e a memória do modelo na própria ESP32, o estabilizador de eventos calibrado com dados reais e ensaios longos do fluxo IoT permanecem pendentes.
 - O LCD não faz parte da montagem atual. O firmware só inicializa o barramento I2C (GPIO21/GPIO22) e a animação de boot quando compilado com `MOTIONLAB_LCD_HW_ENABLED=1`; o padrão é 0. Sem LCD, a tarefa do LCD também não é criada: o quadro 20×4 da interface antiga sai da tarefa serial, só quando é enviado.
 - O firmware compila do zero com a plataforma fixada em `firmware/platformio.ini` (Espressif 32 7.0.1, Arduino-ESP32 2.0.17), nos ambientes `esp32dev` e `esp32dev-iot-example` ([build de 01/12/2026](docs/evidencias/embarcados-2026-12-01/README.md)). O modelo embarcado é a MLP 32×16 do experimento de referência anterior (`20261201T043111_071657c0`); a MLP 64×32 do experimento atual ainda não foi embarcada. Latência, memória livre e folga das pilhas na placa ainda não foram medidas.
 - O envio Wi-Fi/MQTT exige uma configuração local (`firmware/communication/iot_config.local.h`, ignorada pelo Git). Com certificado da CA configurado, a conexão usa TLS; sem certificado, o envio fica desativado, a menos que `MOTIONLAB_ALLOW_INSECURE_LAN` seja habilitado explicitamente para usar TCP sem criptografia em rede local restrita. Um clone limpo compila sem Wi-Fi/MQTT ativo.
@@ -153,4 +161,4 @@ As responsabilidades acima são a divisão de trabalho proposta para o grupo, e 
 
 Comece pelo [índice da documentação](docs/README.md). Antes de publicação, consulte as [pendências de organização e segurança](docs/publicacao.md).
 
-**Aprendizado de Máquina:** [requisitos, comandos e resultados](docs/aprendizado_maquina.md) e relatório SBC ([PDF](reports/relatorio_aprendizado_maquina.pdf), [editável](reports/relatorio_aprendizado_maquina.docx), [texto](reports/relatorio_aprendizado_maquina.md)). Duas coortes: a simulada (`data/bootstrap/`) e a real, de seis pessoas gravadas com a ESP32 (`data/real/`); com dados reais, a MLP que cabe na placa obteve F1-macro de 0,841 em uma pessoa nunca vista, e treinar só com o simulado rende o mesmo que regras fixas ([`reports/experimento_real/`](reports/experimento_real/README.md), [notebook 03](notebooks/03_dados_reais.ipynb)).
+**Aprendizado de Máquina:** [requisitos, comandos e resultados](docs/aprendizado_maquina.md) e relatório SBC ([PDF](reports/relatorio_aprendizado_maquina.pdf), [editável](reports/relatorio_aprendizado_maquina.docx), [texto](reports/relatorio_aprendizado_maquina.md)). Duas coortes: a simulada (`data/bootstrap/`) e a real, de seis pessoas gravadas com a ESP32 (`data/real/`); com dados reais, a MLP que cabe na placa obteve F1-macro de 0,841 em uma pessoa nunca vista, e treinar só com o simulado rende o mesmo que regras fixas ([`reports/experimento_real/`](reports/experimento_real/README.md), [notebook 03](notebooks/03_dados_reais.ipynb)). O grupo não cursa Projeto 6; por isso o dashboard não traz métricas daquela disciplina, e os indicadores são os da própria solução.
