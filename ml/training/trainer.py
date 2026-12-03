@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -29,6 +30,8 @@ from ml.training.splitter import (
     split_windows_grouped,
     windows_to_xy,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SyntheticDataContaminationError(ValueError):
@@ -193,7 +196,14 @@ def train_candidate_models(
     bundles: dict[str, TrainedBundle] = {}
 
     for name, model in models.items():
-        model.fit(X_train, y_train)
+        try:
+            model.fit(X_train, y_train)
+        except ValueError as exc:
+            # Ex.: AdaBoost com tocos aborta com "worse than random" quando a classe majoritária domina
+            # (dados reais têm muito repouso). O candidato sai da comparação; os demais seguem, e o
+            # experimento registra a ausência em `skipped_models`.
+            logger.warning("Candidato %s não ajustou e ficou fora: %s", name, exc)
+            continue
         mem = estimate_esp32_memory(model, cfg.class_names)
         flash_b = int(mem.get("estimated_esp32_flash_bytes", 0))
         sram_b = int(mem.get("estimated_esp32_sram_bytes", 0))

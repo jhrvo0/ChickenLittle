@@ -20,7 +20,7 @@ from ml.export.cpp_exporter import export_model_to_cpp_header
 from ml.export.parity import run_cpp_parity_verification
 from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records, save_windows_csv
 from ml.schemas import CORE_GESTURE_CLASSES, FEATURE_NAMES, PreprocessingConfig
-from ml.training.models import TrainingConfig
+from ml.training.models import TrainingConfig, build_candidate_models
 from ml.training.splitter import split_windows_grouped, windows_to_xy
 from ml.training.trainer import save_trained_bundle, select_best_embeddable_bundle, train_candidate_models
 from ml.validation import SEARCH_PROFILES, compare_models_statistically, cross_validate_grouped, search_hyperparameters, tune_tree_depth
@@ -53,6 +53,33 @@ def validate_corpus(records, cohort):
     return quality
 
 
+EXCLUSIONS_FILE = "exclusions.json"
+
+
+def apply_segment_exclusions(records, raw_dir):
+    """Retira trechos de captura marcados em `<raw_dir>/exclusions.json`, sem editar os arquivos brutos.
+
+    Formato: {"segments": [{"session_id": "...", "capture_segment": 6, "reason": "..."}]}. Serve para
+    erro de execução registrado na coleta (ex.: a pessoa segurou a mão no tempo do repouso). Cada
+    exclusão precisa casar com algum trecho existente; o manifesto guarda o que saiu e por quê.
+    """
+    path = Path(raw_dir) / EXCLUSIONS_FILE
+    if not path.is_file():
+        return records, []
+    entries = json.loads(path.read_text(encoding="utf-8")).get("segments") or []
+    drop, applied = set(), []
+    for entry in entries:
+        key = (str(entry["session_id"]), int(entry["capture_segment"]))
+        if not str(entry.get("reason", "")).strip():
+            raise ValueError(f"Exclusão sem motivo: {key}")
+        removed = sum(1 for r in records if (r.session_id, r.capture_segment) == key)
+        if removed == 0:
+            raise ValueError(f"Exclusão não casa com nenhum trecho gravado: {key}")
+        drop.add(key)
+        applied.append({"session_id": key[0], "capture_segment": key[1], "samples": removed, "reason": entry["reason"]})
+    return [r for r in records if (r.session_id, r.capture_segment) not in drop], applied
+
+
 def dataset_digest(records):
     """Hash canônico de todo registro, incluindo proveniência e data de captura."""
     digest = hashlib.sha256()
@@ -69,6 +96,7 @@ def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
                    leave_one_out=False, tracking_uri=None, verify_cpp=False, training_config=None, tune=False, orchestration=None, search=None,
                    search_profile="full"):
     records = load_raw_records_from_path(raw_dir)
+    records, exclusions = apply_segment_exclusions(records, raw_dir)
     quality = validate_corpus(records, cohort)
     p_cfg = PreprocessingConfig()
     cfg = training_config or TrainingConfig(seed=seed)
@@ -91,6 +119,7 @@ def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
                 "feature_names": list(FEATURE_NAMES), "preprocessing": p_cfg.to_dict(),
                 "training": cfg.to_dict(), "samples": len(records), "windows": len(windows),
                 "session_quality": quality,
+                "exclusions": exclusions,
                 "split": {"strategy": split.strategy, "train_groups": split.train_groups,
                           "validation_groups": split.val_groups, "test_groups": split.test_groups,
                           "warnings": split.warnings}, "tracking": {"status": "disabled"}}
@@ -160,6 +189,7 @@ def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
         # O teste externo não participa da CV nem da seleção multicritério na validação.
         bundles, trained_split = train_candidate_models(windows, cfg, p_cfg, require_real_data=cohort == "real")
         assert trained_split == split
+        manifest["skipped_models"] = sorted(set(build_candidate_models(cfg)) - set(bundles))
         selected = select_best_embeddable_bundle(bundles)
         for name, bundle in bundles.items():
             bundle.dataset_sha256 = fingerprint

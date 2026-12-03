@@ -41,7 +41,14 @@ def cross_validate_grouped(windows, config=None, *, group_attr="participant_id",
                 scores.append({"fold": index, "status": "pending", "train_groups": train_groups,
                                "validation_groups": val_groups, "missing_training_classes": missing})
                 continue
-            model = clone(prototype).fit(X[train], y[train])
+            try:
+                model = clone(prototype).fit(X[train], y[train])
+            except ValueError as exc:
+                # Ajuste impossível neste fold (ex.: AdaBoost "worse than random" com muito repouso):
+                # o fold fica registrado como falha e o modelo sai da comparação como incompleto.
+                scores.append({"fold": index, "status": "failed", "train_groups": train_groups,
+                               "validation_groups": val_groups, "error": str(exc)[:200]})
+                continue
             labels = list(range(len(cfg.class_names)))
             score = f1_score(y[val], model.predict(X[val]), labels=labels, average="macro", zero_division=0)
             # F1 no próprio treino do fold: a distância para a validação indica sobreajuste.
