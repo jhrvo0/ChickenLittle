@@ -80,6 +80,31 @@ def apply_segment_exclusions(records, raw_dir):
     return [r for r in records if (r.session_id, r.capture_segment) not in drop], applied
 
 
+def refit_on_development(bundles, split, cfg):
+    """Reajusta cada candidato com todos os grupos de desenvolvimento (treino + validação).
+
+    A escolha do modelo já foi feita na validação; com poucos participantes reais, deixar os de
+    validação fora do modelo final desperdiça dados. O teste reservado continua sem participar de
+    nada e passa a avaliar os modelos reajustados. As métricas de validação dos bundles ficam as da
+    escolha (antes do reajuste).
+    """
+    from sklearn.base import clone
+
+    X, y = windows_to_xy(split.train + split.val, cfg.class_names)
+    groups = sorted({w.participant_id for w in split.train + split.val})
+    refit, failed = [], {}
+    for name, bundle in bundles.items():
+        try:
+            bundle.estimator = clone(bundle.estimator).fit(X, y)
+        except ValueError as exc:
+            failed[name] = str(exc)[:200]   # mantém o modelo ajustado só no treino
+            continue
+        bundle.training_participants = tuple(groups)
+        bundle.training_sessions = tuple(sorted({w.session_id for w in split.train + split.val}))
+        refit.append(name)
+    return {"status": "refit_on_train_plus_validation", "fit_groups": groups, "models": refit, "failed": failed}
+
+
 def dataset_digest(records):
     """Hash canônico de todo registro, incluindo proveniência e data de captura."""
     digest = hashlib.sha256()
@@ -94,7 +119,7 @@ def dataset_digest(records):
 
 def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
                    leave_one_out=False, tracking_uri=None, verify_cpp=False, training_config=None, tune=False, orchestration=None, search=None,
-                   search_profile="full"):
+                   search_profile="full", refit_development=False):
     records = load_raw_records_from_path(raw_dir)
     records, exclusions = apply_segment_exclusions(records, raw_dir)
     quality = validate_corpus(records, cohort)
@@ -191,6 +216,8 @@ def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
         assert trained_split == split
         manifest["skipped_models"] = sorted(set(build_candidate_models(cfg)) - set(bundles))
         selected = select_best_embeddable_bundle(bundles)
+        manifest["refit"] = (refit_on_development(bundles, split, cfg) if refit_development
+                             else {"status": "not_requested", "fit_groups": list(split.train_groups)})
         for name, bundle in bundles.items():
             bundle.dataset_sha256 = fingerprint
             bundle.experiment_id = run_id
@@ -258,12 +285,15 @@ def main(argv=None):
                         help="Grade da busca: full (experimento de referência) ou compact (recorte da completa, usado no retreino agendado).")
     parser.add_argument("--extended-models", action="store_true", help="Inclui KNN e AdaBoost na comparação.")
     parser.add_argument("--learned-baseline", action="store_true", help="Inclui o baseline aprendido (regressão logística).")
+    parser.add_argument("--refit-development", action="store_true",
+                        help="Depois da escolha na validação, reajusta os modelos com treino + validação antes do teste.")
     args = parser.parse_args(argv)
     cfg = TrainingConfig(seed=args.seed, include_extended_candidates=args.extended_models,
                          include_learned_baseline=args.learned_baseline)
     out = run_experiment(args.raw_dir, cohort=args.cohort, output_root=args.output_root, seed=args.seed,
                          leave_one_out=args.leave_one_group_out, tracking_uri=args.tracking_uri, verify_cpp=args.verify_cpp, tune=args.tune,
-                         training_config=cfg, search=args.search, search_profile=args.search_profile)
+                         training_config=cfg, search=args.search, search_profile=args.search_profile,
+                         refit_development=args.refit_development)
     print(f"Experimento salvo em {out}; cohort={args.cohort}; validação física pendente.")
     return 0
 

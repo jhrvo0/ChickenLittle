@@ -95,3 +95,23 @@ def test_csv_keeps_capture_segments_and_old_layout_without_them(tmp_path):
     assert [r.capture_segment for r in load_raw_records_from_path(path)] == [r.capture_segment for r in records]
     old = save_session_csv(_records("s2", [None]), tmp_path / "old.csv")
     assert old.read_text(encoding="utf-8").splitlines()[0].split(",") == list(SAMPLE_CSV_FIELDS)
+
+
+def test_refit_uses_train_plus_validation_and_never_the_test(tmp_path):
+    from ml.collection.synthetic import generate_synthetic_corpus
+    from ml.experiment import refit_on_development
+    from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
+    from ml.training.models import TrainingConfig
+    from ml.training.trainer import train_candidate_models
+
+    generate_synthetic_corpus(tmp_path, n_participants=5, sessions_per_participant=1, seed=3, write_csv=False)
+    windows = preprocess_records(load_raw_records_from_path(tmp_path))
+    cfg = TrainingConfig()
+    bundles, split = train_candidate_models(windows, cfg)
+    before = {n: b.training_participants for n, b in bundles.items()}
+    info = refit_on_development(bundles, split, cfg)
+    dev = sorted(set(split.train_groups) | set(split.val_groups))
+    assert info["fit_groups"] == dev and not set(dev) & set(split.test_groups)
+    assert set(info["models"]) == set(bundles)
+    for name, bundle in bundles.items():
+        assert set(before[name]) < set(bundle.training_participants) == set(dev)
