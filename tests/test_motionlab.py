@@ -221,7 +221,9 @@ def test_rules_and_ml_run_side_by_side_on_the_same_frames(tmp_path):
     assert rules["confidence_meaning"].startswith("n/a")
     ml = next(r for r in engine.snapshot()["recognizers"] if r["source"] == "ml")
     if ml["available"]:
-        assert ml["origin"] == "synthetic" and ml["windows"] > 0
+        # O selo segue a origem dos dados do modelo local (data/models, fora do Git): real ou sintético.
+        expected = "real" if ml["model"]["data_origins"] == ["real_hardware"] else "synthetic"
+        assert ml["origin"] == expected and ml["windows"] > 0
     else:
         assert ml["error"]
 
