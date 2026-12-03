@@ -188,7 +188,9 @@ def test_boundary_hits_compare_layer_tuples_and_leave_gain_empty_without_the_nei
               _trial(None, mlp_hidden_layers=[32, 16], mlp_alpha=1e-2)]    # vizinha sem avaliação completa
     hits = {h["param"]: h for h in _boundary_hits(space, trials, trials[0])}
     assert hits["mlp_hidden_layers"]["value"] == [64, 32] and hits["mlp_hidden_layers"]["edge"] == "last"
-    assert hits["mlp_hidden_layers"]["expandable"] and hits["mlp_hidden_layers"]["gain_vs_neighbor"] is None
+    # 64×32 é a maior rede que cabe na flash da ESP32: borda, mas limite natural (não dá para ampliar).
+    assert not hits["mlp_hidden_layers"]["expandable"] and hits["mlp_hidden_layers"]["natural_floor"]
+    assert hits["mlp_hidden_layers"]["gain_vs_neighbor"] is None
     # Random Search: a vizinha (alpha 1e-3) não foi sorteada.
     assert hits["mlp_alpha"]["edge"] == "last" and hits["mlp_alpha"]["gain_vs_neighbor"] is None
 
@@ -306,3 +308,19 @@ def test_ties_go_to_the_smaller_gap_and_then_to_the_first_combination_of_the_gri
     positions = [order.index((t["params"]["dt_max_depth"], t["params"]["dt_min_samples_leaf"])) for t in trials]
     assert len(positions) == 3 and positions == sorted(positions)
     assert result["models"]["decision_tree"]["best_params"] == trials[0]["params"]
+
+
+def test_mlp_search_keeps_only_networks_that_fit_the_board(tmp_path):
+    from ml.collection.synthetic import generate_synthetic_corpus
+    from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
+    from ml.training.models import EMBEDDED_FLASH_BUDGET_BYTES, TrainingConfig, mlp_flash_bytes
+    from ml.validation import search_hyperparameters
+
+    assert mlp_flash_bytes((64, 32)) == 12008 and mlp_flash_bytes((128, 64)) > EMBEDDED_FLASH_BUDGET_BYTES
+    generate_synthetic_corpus(tmp_path, n_participants=4, sessions_per_participant=1, seed=5, write_csv=False)
+    windows = preprocess_records(load_raw_records_from_path(tmp_path))
+    cfg, result = search_hyperparameters(windows, TrainingConfig(), "participant_id", models=["mlp_compact"])
+    family = result["models"]["mlp_compact"]
+    assert mlp_flash_bytes(cfg.mlp_hidden_layers) <= EMBEDDED_FLASH_BUDGET_BYTES
+    assert all(o["estimated_flash_bytes"] > EMBEDDED_FLASH_BUDGET_BYTES for o in family["over_embedded_budget"])
+    assert {tuple(o["params"]["mlp_hidden_layers"]) for o in family["over_embedded_budget"]} == {(128, 64)}

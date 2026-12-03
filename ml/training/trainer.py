@@ -22,6 +22,7 @@ from ml.schemas import (
     WindowSample,
 )
 from ml.training.models import (
+    EMBEDDED_FLASH_BUDGET_BYTES,
     TrainingConfig,
     build_candidate_models,
 )
@@ -63,7 +64,7 @@ def compute_embedded_selection_score(
     val_neutral_far: float | None,
     estimated_flash_bytes: int,
     estimated_sram_bytes: int,
-    max_flash_budget_bytes: int = 32768,
+    max_flash_budget_bytes: int = EMBEDDED_FLASH_BUDGET_BYTES,
     max_sram_budget_bytes: int = 4096,
 ) -> float:
     """Calcula índice multicritério para seleção TinyML no ESP32 (Seção 5 do Ciclo 5).

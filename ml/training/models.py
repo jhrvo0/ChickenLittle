@@ -18,6 +18,17 @@ from sklearn.tree import DecisionTreeClassifier
 from ml.schemas import CORE_GESTURE_CLASSES, FEATURE_NAMES
 
 
+# Orçamento de flash para o modelo embarcado na ESP32 (o mesmo do índice de seleção em trainer.py).
+EMBEDDED_FLASH_BUDGET_BYTES = 32768
+
+
+def mlp_flash_bytes(hidden_layers, n_features=len(FEATURE_NAMES), n_classes=len(CORE_GESTURE_CLASSES)):
+    """Flash estimada da MLP exportada: pesos e vieses em float32 mais média e desvio do StandardScaler."""
+    sizes = [n_features, *hidden_layers, n_classes]
+    params = sum((a + 1) * b for a, b in zip(sizes, sizes[1:]))
+    return 4 * params + 4 * 2 * n_features
+
+
 @dataclass(frozen=True)
 class TrainingConfig:
     """Configuração versionada de hiperparâmetros e sementes de treinamento."""

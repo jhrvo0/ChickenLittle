@@ -6,7 +6,7 @@ from sklearn.base import clone
 from sklearn.metrics import f1_score
 from sklearn.model_selection import GroupKFold, LeaveOneGroupOut, StratifiedGroupKFold
 
-from ml.training.models import TrainingConfig, build_candidate_models
+from ml.training.models import EMBEDDED_FLASH_BUDGET_BYTES, TrainingConfig, build_candidate_models, mlp_flash_bytes
 from ml.training.splitter import windows_to_xy
 
 
@@ -147,11 +147,11 @@ SEARCH_SPACES = {
     # O baseline também é ajustado: compará-lo sem busca favoreceria os outros modelos.
     "logistic_regression_baseline": {"lr_c": [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]},
     "decision_tree": {"dt_max_depth": [3, 5, 7, 9, 12, 16, None], "dt_min_samples_leaf": [1, 3, 5]},
-    "random_forest": {"rf_n_estimators": [25, 50, 100, 200], "rf_max_depth": [6, 8, 10, 12, None], "rf_min_samples_leaf": [1, 2, 4]},
+    "random_forest": {"rf_n_estimators": [10, 25, 50, 100, 200], "rf_max_depth": [6, 8, 10, 12, None], "rf_min_samples_leaf": [1, 2, 4]},
     "mlp_compact": {"mlp_hidden_layers": [(16,), (16, 8), (32, 16), (64, 32), (128, 64)], "mlp_alpha": [1e-4, 1e-3, 1e-2, 1e-1]},
     "knn": {"knn_n_neighbors": [1, 3, 5, 7, 11, 15], "knn_weights": ["uniform", "distance"]},
     # A taxa vai até 1,0, que é o AdaBoost original (sem encolhimento do peso de cada estimador).
-    "adaboost": {"ada_n_estimators": [100, 200, 400, 800], "ada_learning_rate": [0.5, 1.0], "ada_base_depth": [1, 2, 3, 4]},
+    "adaboost": {"ada_n_estimators": [100, 200, 400, 800], "ada_learning_rate": [0.25, 0.5, 1.0], "ada_base_depth": [1, 2, 3, 4, 6]},
 }
 
 # Todo valor do perfil compacto existe na grade completa (conferido nos testes).
@@ -178,6 +178,7 @@ NATURAL_FLOORS = {
     "ada_learning_rate": {1.0: "Taxa 1,0: o AdaBoost original, sem encolhimento; a grade não passa dela."},
     "dt_max_depth": {None: "Árvore sem limite de profundidade: não há profundidade maior."},
     "rf_max_depth": {None: "Árvores sem limite de profundidade: não há profundidade maior."},
+    "mlp_hidden_layers": {(64, 32): "Maior rede da grade que cabe no orçamento de flash da ESP32 (32 KB)."},
 }
 
 # Parâmetros sem ordem entre os valores: primeiro e último da lista não são borda de nada.
@@ -211,7 +212,7 @@ def _boundary_hits(space, trials, best):
         else:
             continue
         # Busca por igualdade, não por hash: valores podem ser listas (camadas da MLP).
-        note = next((text for limit, text in NATURAL_FLOORS.get(param, {}).items() if limit == value), None)
+        note = next((text for limit, text in NATURAL_FLOORS.get(param, {}).items() if _as_json(limit) == value), None)
         target = {**best["params"], param: neighbor}
         other = next((t for t in trials if t["params"] == target and t.get("cv_f1_macro") is not None), None)
         gain = None if other is None or best.get("cv_f1_macro") is None else float(best["cv_f1_macro"] - other["cv_f1_macro"])
@@ -281,6 +282,22 @@ def search_hyperparameters(windows, config, group_attr, *, method="grid", n_iter
         if not complete:
             families[name] = {"status": "pending", "search_space": search_space, "boundary_hits": [], "trials": trials}
             continue
+        effective_space, over_budget = space, []
+        if name == "mlp_compact":
+            # A MLP vai para a ESP32: redes maiores que o orçamento de flash ficam registradas, mas fora
+            # da escolha (o seletor embarcado as descartaria e cairia num modelo pior).
+            for trial in trials:
+                flash = mlp_flash_bytes(trial["params"]["mlp_hidden_layers"])
+                trial["estimated_flash_bytes"] = flash
+                trial["within_embedded_budget"] = flash <= EMBEDDED_FLASH_BUDGET_BYTES
+            fitting = [t for t in complete if t["within_embedded_budget"]]
+            if fitting:
+                over_budget = [{"params": t["params"], "cv_f1_macro": t["cv_f1_macro"],
+                                "estimated_flash_bytes": t["estimated_flash_bytes"]}
+                               for t in complete if not t["within_embedded_budget"]]
+                complete = fitting
+                effective_space = {**space, "mlp_hidden_layers": [h for h in space["mlp_hidden_layers"]
+                                                                  if mlp_flash_bytes(h) <= EMBEDDED_FLASH_BUDGET_BYTES]}
         # Empate no F1: menor diferença treino-validação (modelo mais estável). Persistindo o empate,
         # max() devolve o primeiro encontrado, ou seja, a primeira combinação na ordem da grade.
         best = max(complete, key=lambda t: (t["cv_f1_macro"], -(t["generalization_gap"] or 0.0)))
@@ -288,7 +305,8 @@ def search_hyperparameters(windows, config, group_attr, *, method="grid", n_iter
         best_config = replace(best_config, **applied)
         families[name] = {"status": "selected_on_development_cv", "best_params": best["params"],
                           "best_cv_f1_macro": best["cv_f1_macro"], "evaluated_combinations": len(trials),
-                          "search_space": search_space, "boundary_hits": _boundary_hits(space, trials, best),
+                          "search_space": search_space, "boundary_hits": _boundary_hits(effective_space, trials, best),
+                          "over_embedded_budget": over_budget,
                           "trials": trials}
     return best_config, {"status": "evaluated" if families else "not_applicable", "method": method, "profile": profile,
                          "cv": "StratifiedGroupKFold/GroupKFold (ver validation)", "group_attr": group_attr, "scope": "development_only",

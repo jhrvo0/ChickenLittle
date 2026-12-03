@@ -115,3 +115,20 @@ def test_refit_uses_train_plus_validation_and_never_the_test(tmp_path):
     assert set(info["models"]) == set(bundles)
     for name, bundle in bundles.items():
         assert set(before[name]) < set(bundle.training_participants) == set(dev)
+
+
+def test_participant_exclusion_moves_a_person_to_the_stress_test(tmp_path):
+    from ml.collection.collector import save_session_jsonl
+    from ml.experiment import load_stress_records
+
+    keep = _records("s1", [1, 2])
+    other = [RawSampleRecord(**{**r.to_dict(), "participant_id": "p05", "session_id": "s5"}) for r in _records("s5", [1])]
+    save_session_jsonl(keep, tmp_path / "s1.jsonl")
+    save_session_jsonl(other, tmp_path / "s5.jsonl")
+    (tmp_path / "exclusions.json").write_text(json.dumps({"participants": [
+        {"participant_id": "p05", "use": "stress_test", "reason": "objeto parado na zona"}]}), encoding="utf-8")
+    kept, applied = apply_segment_exclusions(keep + other, tmp_path)
+    assert {r.participant_id for r in kept} == {"p01"}
+    assert applied == [{"participant_id": "p05", "samples": len(other), "reason": "objeto parado na zona", "use": "stress_test"}]
+    stress, entries = load_stress_records(tmp_path)
+    assert {r.participant_id for r in stress} == {"p05"} and entries[0]["use"] == "stress_test"

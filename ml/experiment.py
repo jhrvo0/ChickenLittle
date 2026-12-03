@@ -59,15 +59,30 @@ EXCLUSIONS_FILE = "exclusions.json"
 def apply_segment_exclusions(records, raw_dir):
     """Retira trechos de captura marcados em `<raw_dir>/exclusions.json`, sem editar os arquivos brutos.
 
-    Formato: {"segments": [{"session_id": "...", "capture_segment": 6, "reason": "..."}]}. Serve para
-    erro de execução registrado na coleta (ex.: a pessoa segurou a mão no tempo do repouso). Cada
-    exclusão precisa casar com algum trecho existente; o manifesto guarda o que saiu e por quê.
+    Formato: {"segments": [{"session_id": "...", "capture_segment": 6, "reason": "..."}],
+              "participants": [{"participant_id": "p05", "reason": "...", "use": "stress_test"}]}.
+    Trechos servem para erro de execução registrado na coleta (ex.: a pessoa segurou a mão no tempo do
+    repouso). Participantes inteiros saem da coorte quando a gravação fugiu do protocolo (ex.: objeto
+    parado dentro da zona ativa) e podem ser usados à parte como teste de estresse
+    (`load_stress_records`). Cada exclusão precisa casar com algo gravado e ter motivo; o manifesto
+    guarda o que saiu e por quê.
     """
     path = Path(raw_dir) / EXCLUSIONS_FILE
     if not path.is_file():
         return records, []
-    entries = json.loads(path.read_text(encoding="utf-8")).get("segments") or []
-    drop, applied = set(), []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    applied = []
+    for entry in data.get("participants") or []:
+        pid = str(entry["participant_id"])
+        if not str(entry.get("reason", "")).strip():
+            raise ValueError(f"Exclusão sem motivo: {pid}")
+        removed = sum(1 for r in records if r.participant_id == pid)
+        if removed == 0:
+            raise ValueError(f"Exclusão não casa com nenhum participante gravado: {pid}")
+        applied.append({"participant_id": pid, "samples": removed, "reason": entry["reason"], "use": entry.get("use")})
+        records = [r for r in records if r.participant_id != pid]
+    entries = data.get("segments") or []
+    drop = set()
     for entry in entries:
         key = (str(entry["session_id"]), int(entry["capture_segment"]))
         if not str(entry.get("reason", "")).strip():
@@ -78,6 +93,38 @@ def apply_segment_exclusions(records, raw_dir):
         drop.add(key)
         applied.append({"session_id": key[0], "capture_segment": key[1], "samples": removed, "reason": entry["reason"]})
     return [r for r in records if (r.session_id, r.capture_segment) not in drop], applied
+
+
+def load_stress_records(raw_dir):
+    """Registros dos participantes excluídos da coorte com `"use": "stress_test"` (avaliados à parte)."""
+    path = Path(raw_dir) / EXCLUSIONS_FILE
+    if not path.is_file():
+        return [], []
+    entries = [e for e in json.loads(path.read_text(encoding="utf-8")).get("participants") or []
+               if e.get("use") == "stress_test"]
+    ids = {str(e["participant_id"]) for e in entries}
+    return [r for r in load_raw_records_from_path(raw_dir) if r.participant_id in ids], entries
+
+
+def evaluate_stress(bundles, windows, cfg, entries):
+    """Modelos finais em participantes fora do protocolo: F1-macro e falsos acionamentos em NEUTRAL."""
+    from sklearn.metrics import f1_score
+
+    X, y = windows_to_xy(windows, cfg.class_names)
+    labels = list(range(len(cfg.class_names)))
+    neutral = cfg.class_names.index("NEUTRAL") if "NEUTRAL" in cfg.class_names else None
+    models = {}
+    for name, bundle in bundles.items():
+        pred = bundle.estimator.predict(X)
+        entry = {"f1_macro": float(f1_score(y, pred, labels=labels, average="macro", zero_division=0)),
+                 "f1_per_class": dict(zip(cfg.class_names, (float(v) for v in f1_score(
+                     y, pred, labels=labels, average=None, zero_division=0))))}
+        if neutral is not None and (y == neutral).any():
+            entry["false_activation_rate_neutral"] = float((pred[y == neutral] != neutral).mean())
+        models[name] = entry
+    return {"participants": sorted({w.participant_id for w in windows}), "windows": int(len(y)),
+            "reason": [e.get("reason") for e in entries], "models": models,
+            "scope": "fora do protocolo; não entra em escolha, validação nem teste reservado"}
 
 
 def refit_on_development(bundles, split, cfg):
@@ -228,6 +275,10 @@ def run_experiment(raw_dir, *, cohort, output_root="data/experiments", seed=42,
         report.update({"schema_version": 1, "cohort": cohort, "dataset_sha256": fingerprint,
                        "experiment_id": run_id, "evaluation_scope": "grouped_holdout",
                        "physical_validation": "pending"})
+        stress_records, stress_entries = load_stress_records(raw_dir)
+        if stress_records:
+            manifest["stress_test"] = evaluate_stress(bundles, preprocess_records(stress_records, p_cfg), cfg,
+                                                      stress_entries)
         save_evaluation_json(report, out / "evaluation.json")
         save_evaluation_markdown(report, out / "evaluation.md")
         header = out / "export" / "tinyml_model.h"

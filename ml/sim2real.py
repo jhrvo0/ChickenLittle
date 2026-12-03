@@ -29,7 +29,7 @@ from sklearn.base import clone
 from sklearn.metrics import f1_score
 
 from ml.evaluation.metrics import bootstrap_f1_ci, contiguous_label_blocks
-from ml.experiment import apply_segment_exclusions, dataset_digest
+from ml.experiment import apply_segment_exclusions, dataset_digest, load_stress_records
 from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
 from ml.schemas import DataOrigin
 from ml.training.models import TrainingConfig, build_candidate_models
@@ -46,7 +46,7 @@ def _fit_predict(prototype, X_train, y_train, X_test):
     return model.predict(X_test), None
 
 
-def compare_sources(real_windows, synthetic_windows, cfg, *, n_resamples=2000, seed=42):
+def compare_sources(real_windows, synthetic_windows, cfg, *, n_resamples=2000, seed=42, stress_windows=None):
     """Rodadas LOGO nos participantes reais; devolve o resultado serializável em JSON."""
     labels = list(range(len(cfg.class_names)))
     participants = sorted({w.participant_id for w in real_windows})
@@ -95,7 +95,25 @@ def compare_sources(real_windows, synthetic_windows, cfg, *, n_resamples=2000, s
                 entry.update({"pooled_f1_macro": ci["point"], "pooled_f1_macro_ci95": ci["ci"],
                               "ci_blocks": ci["n_blocks"]})
             summary[regime][name] = entry
-    return {"protocol": "leave_one_real_participant_out", "participants": participants, "regimes": list(REGIMES),
+    stress = None
+    if stress_windows:
+        # Teste de estresse: cada regime treinado com TODOS os participantes da coorte (e/ou o simulado)
+        # e avaliado nos participantes fora do protocolo, que nunca entram em treino.
+        X_s, y_s = windows_to_xy(stress_windows, cfg.class_names)
+        X_all, y_all = windows_to_xy(real_windows, cfg.class_names)
+        sets = {"real": (X_all, y_all), "simulado": (X_sim, y_sim),
+                "misto": (np.vstack([X_sim, X_all]), np.concatenate([y_sim, y_all]))}
+        neutral = cfg.class_names.index("NEUTRAL")
+        stress = {"participants": sorted({w.participant_id for w in stress_windows}), "windows": int(len(y_s)),
+                  "regimes": {}}
+        for regime, (X_train, y_train) in sets.items():
+            stress["regimes"][regime] = {}
+            for name, prototype in candidates.items():
+                pred, error = _fit_predict(prototype, X_train, y_train, X_s)
+                stress["regimes"][regime][name] = ({"status": "failed", "error": error} if pred is None else {
+                    "f1_macro": float(f1_score(y_s, pred, labels=labels, average="macro", zero_division=0)),
+                    "false_activation_rate_neutral": float((pred[y_s == neutral] != neutral).mean())})
+    return {"stress_test": stress, "protocol": "leave_one_real_participant_out", "participants": participants, "regimes": list(REGIMES),
             "class_names": list(cfg.class_names), "training_config": cfg.to_dict(), "folds": folds, "summary": summary,
             "caveat": ("Poucos participantes reais: o desvio entre rodadas e o IC por episódios medem a variação "
                        "entre estas pessoas e episódios, não a de uma população.")}
@@ -112,6 +130,7 @@ def main(argv=None):
 
     real = load_raw_records_from_path(args.real_dir)
     real, exclusions = apply_segment_exclusions(real, args.real_dir)
+    stress, _ = load_stress_records(args.real_dir)
     synthetic = load_raw_records_from_path(args.synthetic_dir)
     if {r.data_origin for r in real} != {DataOrigin.REAL_HARDWARE.value}:
         raise ValueError("A pasta real contém dados de outra origem.")
@@ -122,7 +141,8 @@ def main(argv=None):
         cfg = TrainingConfig.from_dict(manifest["training"])
     else:
         cfg = TrainingConfig(seed=args.seed, include_extended_candidates=True, include_learned_baseline=True)
-    result = compare_sources(preprocess_records(real), preprocess_records(synthetic), cfg, seed=args.seed)
+    result = compare_sources(preprocess_records(real), preprocess_records(synthetic), cfg, seed=args.seed,
+                             stress_windows=preprocess_records(stress) if stress else None)
     result.update({"generated_at_iso": dt.datetime.now(dt.timezone.utc).isoformat(),
                    "real_dataset_sha256": dataset_digest(real), "synthetic_dataset_sha256": dataset_digest(synthetic),
                    "exclusions": exclusions, "training_from": args.training_from})
