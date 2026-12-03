@@ -178,3 +178,20 @@ def test_api_serves_reference_predictions_apart_from_the_monitor(tmp_path):
     service.reference_runs = {"real": root / "reports/experimento_real"}
     items = service.reference_predictions()
     assert items and all(i["source"] == "ml_reference" for i in items)
+
+
+def test_web_server_stays_quiet_when_the_browser_hangs_up(capsys):
+    """Aba fechada no meio da resposta não vira traceback no terminal; erros de verdade continuam aparecendo."""
+    from terminal.web.server import MotionPetServer
+
+    server = MotionPetServer.__new__(MotionPetServer)            # só o tratamento de erro, sem abrir porta
+    try:
+        raise BrokenPipeError(32, "Broken pipe")
+    except BrokenPipeError:
+        server.handle_error(None, ("127.0.0.1", 1))
+    assert capsys.readouterr().err == ""
+    try:
+        raise ValueError("erro real")
+    except ValueError:
+        server.handle_error(None, ("127.0.0.1", 1))
+    assert "ValueError" in capsys.readouterr().err

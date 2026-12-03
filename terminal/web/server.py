@@ -53,6 +53,15 @@ class MotionPetServer(ThreadingHTTPServer):
         self.session.close()
         self.ml_api.close()
 
+    def handle_error(self, request, client_address) -> None:
+        # Aba fechada ou recarregada no meio de uma resposta (polling de /api/live e /api/lab): o
+        # navegador já desligou e a escrita falha com BrokenPipe/ConnectionReset. Não é erro do
+        # servidor, então não polui o terminal; qualquer outra exceção segue o tratamento padrão.
+        import sys
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
+
 
 class MotionPetHandler(BaseHTTPRequestHandler):
     server: MotionPetServer
