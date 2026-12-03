@@ -213,3 +213,20 @@ test('Grid Search: todas as combinações por modelo e a escolhida; experimento 
   assert.equal(tree.bestText, 'profundidade sem limite · mín. por folha 1'); assert.deepEqual(Array.from(tree.trials, t => t.chosen), [false, true]);
   assert.equal(ada.bestText, 'estimadores 400 · taxa 1 · profundidade da base 3');
 });
+
+test('Inferências: experimento real conta à parte e não se mistura ao modelo publicado', () => {
+  const ML = load().IntelLib.ML;
+  const item = (id, extra, accuracy, windows) => ({session_id: id, scope: 'last_window_of_session', generated_at_iso: '2026-12-03T10:00:00',
+    class_names: ['NEUTRAL', 'APPROACH', 'RETREAT', 'HOLD'], evaluated_windows: windows, window_accuracy: accuracy,
+    timeline: {t_ms: [700], predicted: [0], expected: [0], evaluated: [true], confidence: [1]}, ...extra});
+  const preds = {items: [
+    item('demo', {seen_in_training: false}, 1, 10),
+    item('p06', {source: 'ml_reference', seen_in_training: false, stress_test: false}, 0.9, 100),
+    item('p01', {source: 'ml_reference', seen_in_training: true, stress_test: false}, 0.99, 100),
+    item('p05', {source: 'ml_reference', seen_in_training: false, stress_test: true}, 0.24, 50)]};
+  const summary = ML.inferenceSummary(preds);
+  assert.equal(summary.unseen.sessions, 1); assert.equal(summary.unseen.accuracy, 1);    // só o modelo publicado
+  assert.equal(summary.seen.sessions, 0);                                                // pessoa de desenvolvimento real fica fora
+  assert.equal(summary.real.sessions, 1); assert.equal(summary.real.accuracy, 0.9);
+  assert.equal(summary.stress.sessions, 1); assert.equal(summary.stress.accuracy, 0.24);
+});

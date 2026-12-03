@@ -148,3 +148,33 @@ def test_dashboard_summary_shows_the_versioned_real_experiment(tmp_path):
     assert real["selected_model"] == "mlp_compact" and "mlp_compact" in real["metrics"]
     assert summary["synthetic"]["status"] == "pending"           # as outras origens não herdam nada
     assert evaluation_summary(tmp_path, {})["real"]["status"] == "pending"
+
+
+def test_versioned_real_predictions_mark_test_person_and_stress():
+    """As inferências reais versionadas: a pessoa de teste é nova, o desenvolvimento é visto, a p05 é estresse."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    data = json.loads((root / "reports/experimento_real/predictions.json").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "reports/experimento_real/manifest.json").read_text(encoding="utf-8"))
+    assert data["experiment_id"] == manifest["experiment_id"]
+    development = set(manifest["split"]["train_groups"]) | set(manifest["split"]["validation_groups"])
+    stress = {e["participant_id"] for e in manifest["exclusions"] if e.get("use") == "stress_test"}
+    for item in data["items"]:
+        assert item["source"] == "ml_reference" and item["input_origin"] == "real" and item["training_cohort"] == "real"
+        assert item["seen_in_training"] == (item["participant_id"] in development)
+        assert item["stress_test"] == (item["participant_id"] in stress)
+        assert len(item["timeline"]["predicted"]) == item["windows"]
+    assert {i["participant_id"] for i in data["items"] if not i["seen_in_training"] and not i["stress_test"]} == set(manifest["split"]["test_groups"])
+
+
+def test_api_serves_reference_predictions_apart_from_the_monitor(tmp_path):
+    from pathlib import Path
+    from ml.inference_api import InferenceService
+
+    root = Path(__file__).resolve().parents[1]
+    service = InferenceService(None, tmp_path, [])
+    assert service.reference_predictions() == []
+    service.reference_runs = {"real": root / "reports/experimento_real"}
+    items = service.reference_predictions()
+    assert items and all(i["source"] == "ml_reference" for i in items)

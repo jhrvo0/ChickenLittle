@@ -164,6 +164,20 @@ class InferenceService:
         except (OSError, ValueError, KeyError, TypeError):
             return {**pending, "status": "invalid"}
 
+    def reference_predictions(self):
+        """Inferências do experimento real versionado (fora da stack), servidas junto com as da API.
+
+        Ficam fora do monitor e do acerto agregado da aba Operação, que medem só o modelo publicado.
+        """
+        folder = self.reference_runs.get("real")
+        if folder is None:
+            return []
+        try:
+            data = json.loads((Path(folder) / "predictions.json").read_text(encoding="utf-8"))
+            return [p for p in data["items"] if p.get("source") == "ml_reference" and p.get("input_origin") == "real"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+
     def telemetry(self, limit=220):
         """Leituras mais recentes do dispositivo que publicou por último, como chegaram pelo MQTT."""
         empty = {"schema_version": 1, "status": "pending", "device_id": None, "session_id": None,
@@ -361,7 +375,11 @@ def create_server(service, host="127.0.0.1", port=8768):
             elif self.path == "/v1/evaluations":
                 self.reply(200, evaluation_summary(service.experiments_root, service.reference_runs))
             elif self.path == "/v1/predictions":
-                self.reply(200, service.predictions())
+                data = service.predictions()
+                reference = service.reference_predictions()
+                if reference:
+                    data = {**data, "items": [*data.get("items", []), *reference], "status": "ready"}
+                self.reply(200, data)
             elif self.path == "/v1/telemetry":
                 self.reply(200, service.telemetry())
             elif self.path == "/v1/monitor":

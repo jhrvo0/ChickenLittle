@@ -633,6 +633,7 @@
       tr.append(acc);
       const seen = el('td');
       if (p.scope === 'live_iot_unlabelled') { const t = el('span', 'tag', 'ao vivo'); t.title = 'Leituras do dispositivo, sem rótulo: não há acerto a medir'; seen.append(t); }
+      else if (p.stress_test) { const t = el('span', 'tag pending', 'estresse'); t.title = 'Gravada com um objeto parado na zona do sensor: fora do protocolo, avaliada à parte'; seen.append(t); }
       else if (typeof p.seen_in_training === 'boolean') {
         const t = el('span', 'tag ' + (p.seen_in_training ? 'pending' : 'persisted'), p.seen_in_training ? 'vista' : 'nova');
         t.title = p.seen_in_training ? 'Sessão usada no treino ou na validação do modelo publicado: acerto otimista' : 'Sessão que o modelo publicado não usou: medida honesta';
@@ -851,10 +852,15 @@
   function labelledSessions(preds) { return sortedPredictions(preds).filter(p => p.scope === 'last_window_of_session' && p.timeline && Array.isArray(p.timeline.predicted)); }
   /** Acerto por janela separado entre sessões novas e sessões que o modelo viu no treino. Pura. */
   function inferenceSummary(preds) {
-    const groups = {unseen: {sessions: 0, windows: 0, hits: 0}, seen: {sessions: 0, windows: 0, hits: 0}};
+    const groups = {unseen: {sessions: 0, windows: 0, hits: 0}, seen: {sessions: 0, windows: 0, hits: 0},
+      real: {sessions: 0, windows: 0, hits: 0}, stress: {sessions: 0, windows: 0, hits: 0}};
     for (const p of labelledSessions(preds)) {
       if (!isNum(p.window_accuracy) || !isNum(p.evaluated_windows) || !p.evaluated_windows) continue;
-      const g = groups[p.seen_in_training ? 'seen' : 'unseen'];
+      // Experimento real (fora da stack): conta à parte, só a pessoa de teste e o estresse; as pessoas
+      // de desenvolvimento seriam otimistas. Os grupos unseen/seen medem só o modelo publicado.
+      const g = p.source === 'ml_reference' ? (p.stress_test ? groups.stress : (p.seen_in_training ? null : groups.real))
+        : groups[p.seen_in_training ? 'seen' : 'unseen'];
+      if (!g) continue;
       g.sessions += 1; g.windows += p.evaluated_windows; g.hits += p.window_accuracy * p.evaluated_windows;
     }
     for (const g of Object.values(groups)) g.accuracy = g.windows ? g.hits / g.windows : null;
@@ -883,8 +889,13 @@
       const d = el('div', 'kv' + (strong ? ' unseen' : '')); d.append(el('dt', '', title), el('b', group.accuracy === null ? 'none' : '', pct1(group.accuracy)));
       d.append(el('small', '', group.windows ? `${int(group.windows)} janelas · ${sessionsText(group.sessions)} · ${note}` : note)); return d;
     };
-    root.replaceChildren(cell('Acerto em sessões novas', g.unseen, g.unseen.windows ? 'o modelo publicado nunca viu estes dados' : 'nenhuma sessão fora do treino ainda', true),
-      cell('Acerto em sessões do treino', g.seen, g.seen.windows ? 'otimista: o modelo aprendeu com elas' : 'nenhuma sessão do treino processada'));
+    const cells = [cell('Acerto em sessões novas', g.unseen, g.unseen.windows ? 'o modelo publicado nunca viu estes dados' : 'nenhuma sessão fora do treino ainda', true),
+      cell('Acerto em sessões do treino', g.seen, g.seen.windows ? 'otimista: o modelo aprendeu com elas' : 'nenhuma sessão do treino processada')];
+    if (g.real.windows || g.stress.windows) {
+      cells.push(cell('Dados reais · pessoa nova', g.real, 'modelo treinado com pessoas reais, em quem não estava no treino', true),
+        cell('Teste de estresse', g.stress, 'objeto parado na zona do sensor: fora do protocolo'));
+    }
+    root.replaceChildren(...cells);
   }
   function renderSessionTimeline(root, p) {
     const head = el('header', 'panel-head'), title = el('div');
@@ -897,7 +908,8 @@
     head.append(legend);
     const marks = el('div', 'ml-marks');
     marks.append(provTag(p.input_origin, 'Entrada'));
-    const seen = el('span', 'tag ' + (p.seen_in_training ? 'pending' : 'persisted'), p.seen_in_training ? 'Vista no treino' : 'Sessão nova');
+    const seen = el('span', 'tag ' + (p.seen_in_training || p.stress_test ? 'pending' : 'persisted'),
+      p.stress_test ? 'Teste de estresse' : p.seen_in_training ? 'Vista no treino' : 'Sessão nova');
     seen.title = p.seen_in_training ? 'Esta sessão entrou no treino ou na validação do modelo publicado: o acerto nela é otimista.' : 'O modelo publicado não usou esta sessão: o acerto nela é uma medida honesta.';
     marks.append(seen);
     const W = Math.max(420, Math.round(root.clientWidth || 720)), laneH = 26, top = 8, labelW = 96, x0 = labelW, x1 = W - 6, H = top + view.names.length * laneH + 22;
