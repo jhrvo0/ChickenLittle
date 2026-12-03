@@ -12,6 +12,7 @@ completo (MQTT → banco → Airflow) é conferido na stack por `ops/mlops/verif
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -179,6 +180,8 @@ def test_labelled_sessions_round_trip_through_postgres_with_the_same_hash(databa
     sessions = {}
     for index in range(3):
         rows = generate_synthetic_session(f"pessoa_{index}", f"sessao_{index}", 100 + index)
+        if index == 0:
+            rows = [replace(r, capture_segment=1 if r.sample_idx < 30 else 2) for r in rows]
         receipt = persist_session({"schema_version": 1, "cohort": "demo", "records": [r.to_dict() for r in rows]}, tmp_path / "raw")
         sessions[rows[0].session_id] = receipt["dataset_sha256"]
     path = tmp_path / "raw/demo/sessao_0.jsonl"
@@ -188,6 +191,8 @@ def test_labelled_sessions_round_trip_through_postgres_with_the_same_hash(databa
     assert store.backfill(tmp_path / "raw") == 2 and store.backfill(tmp_path / "raw") == 0
     assert store.session_ids("demo") == set(sessions) and store.session_ids("real") == set()
     loaded = store.load("demo")
+    assert {r.capture_segment for r in loaded["sessao_0"]} == {1, 2}
+    assert all(r.capture_segment is None for r in loaded["sessao_1"])
     # O que sai do banco tem o mesmo hash do arquivo: leituras inválidas (NULL), flags e datas inclusos.
     assert {sid: dataset_digest(rows) for sid, rows in loaded.items()} == sessions
     from ml.preprocessing.windowing import load_raw_records_from_path

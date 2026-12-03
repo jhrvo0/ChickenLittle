@@ -266,3 +266,49 @@ def test_recording_is_aborted_when_connection_changes(tmp_path):
     feed(engine, clock, [30.0] * 5)
     engine.reset("NONE")
     assert engine.recorder.active is False and engine.recorder.last_result["ok"] is False
+
+
+
+def test_timed_capture_excludes_positioning_and_keeps_segments_separate(tmp_path):
+    from ml.preprocessing.windowing import load_raw_records_from_path, segment_session_windows
+
+    clock = Clock()
+    rec = GuidedRecorder(tmp_path, clock=clock)
+    rec.start("p01", "ESP32_HW", repeats=1, timed=True)
+    initial = rec.status()
+    assert initial["phase"] == "prepare" and initial["seconds_left"] == 3
+    assert [s["label"] for s in initial["plan"]] == [
+        "NEUTRAL", "APPROACH", "NEUTRAL", "RETREAT", "NEUTRAL", "HOLD", "NEUTRAL",
+    ]
+
+    saw_approach = False
+    for i in range(1, 1400):
+        clock.t = 100 + i * 0.07
+        state = rec.status()
+        if not state["active"]:
+            break
+        prep = state["phase"] == "prepare"
+        saw_approach |= state["label"] == "APPROACH" and not prep
+        reading = frame(123 if prep else 20, valid=prep or state["label"] != "NEUTRAL")
+        rec.on_frame(reading, 70 * i)
+    assert saw_approach and not rec.active
+    assert rec.last_result["ok"] and rec.last_result["origin"] == "real"
+    records = load_raw_records_from_path(rec.last_result["path"])
+    assert {r.capture_segment for r in records} == set(range(1, 8))
+    assert all(r.distance_cm != 123 and r.data_origin == "real_hardware" for r in records)
+    assert len([r for r in records if r.capture_segment == 1]) == pytest.approx(10 / 0.07, abs=1)
+    assert len([r for r in records if r.capture_segment == 2]) == pytest.approx(2 / 0.07, abs=1)
+    windows = segment_session_windows(records)
+    assert {w.label for w in windows} == {"NEUTRAL", "APPROACH", "RETREAT", "HOLD"}
+    assert {w.duration_ms for w in windows} == {9 * 70}
+
+
+def test_timed_capture_does_not_save_a_session_after_signal_loss(tmp_path):
+    clock = Clock()
+    rec = GuidedRecorder(tmp_path, clock=clock)
+    rec.start("p02", "ESP32_HW", repeats=1, timed=True)
+    clock.t += 1.1
+    state = rec.status()
+    assert not state["active"] and not state["last_result"]["ok"]
+    assert "Sinal interrompido" in state["last_result"]["message"]
+    assert not list(tmp_path.rglob("*.jsonl"))

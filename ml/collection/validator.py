@@ -75,6 +75,7 @@ def validate_session_records(
 
     dts: list[int] = []
     invalid_count = 0
+    gesture_samples = gesture_invalid = 0
     unknown_labels: set[str] = set()
 
     for idx, rec in enumerate(records):
@@ -84,7 +85,11 @@ def validate_session_records(
         if not (0.0 <= rec.pot_norm <= 1.0):
             errors.append(f"Amostra {idx}: pot_norm fora de [0, 1] ({rec.pot_norm}).")
 
-        if not rec.valid_ultrasonic or rec.distance_cm is None:
+        invalid = not rec.valid_ultrasonic or rec.distance_cm is None
+        if rec.capture_segment is not None and rec.label != "NEUTRAL":
+            gesture_samples += 1
+            gesture_invalid += int(invalid)
+        if invalid:
             invalid_count += 1
         elif not (2.0 <= rec.distance_cm <= 400.0):
             warnings.append(
@@ -94,7 +99,8 @@ def validate_session_records(
         if idx > 0:
             prev = records[idx - 1]
             dt = rec.ts_ms - prev.ts_ms
-            dts.append(dt)
+            if rec.capture_segment == prev.capture_segment:
+                dts.append(dt)
             if dt <= 0:
                 errors.append(
                     f"Violação de ordenação temporal estrita entre índices {idx - 1} e {idx}: "
@@ -109,7 +115,13 @@ def validate_session_records(
         errors.append(f"Rótulos desconhecidos encontrados: {sorted(unknown_labels)}")
 
     inv_ratio = invalid_count / n
-    if inv_ratio > max_invalid_ratio:
+    if gesture_samples:
+        gesture_ratio = gesture_invalid / gesture_samples
+        if gesture_ratio > max_invalid_ratio:
+            errors.append(f"Leituras sem eco nos gestos ({gesture_ratio:.1%}) excedem o limite ({max_invalid_ratio:.1%}).")
+        elif inv_ratio > 0.20:
+            warnings.append(f"Leituras sem eco na sessão: {inv_ratio:.1%}, incluindo o repouso.")
+    elif inv_ratio > max_invalid_ratio:
         # Nota: se a sessão for puramente NEUTRAL sem obstáculos, timeouts podem ser altos;
         # porém acima do limiar configurado alertamos/reprovamos conforme contexto.
         only_neutral = {r.label for r in records} == {"NEUTRAL"}

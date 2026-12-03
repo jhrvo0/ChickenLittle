@@ -843,7 +843,8 @@
 
   // ================================================================== Intelligence
   const collectUI = {start: $('record-start'), stop: $('record-stop'), prompt: $('collect-prompt'), participant: $('participant'), repeats: $('repeats'),
-    label: $('prompt-label'), text: $('prompt-text'), bar: $('prompt-bar'), meta: $('prompt-meta'), result: $('collect-result'), sessions: $('collect-sessions')};
+    label: $('prompt-label'), text: $('prompt-text'), seconds: $('prompt-seconds'), ring: $('prompt-ring'), phase: $('prompt-phase'),
+    meta: $('prompt-meta'), plan: $('collect-plan'), result: $('collect-result'), sessions: $('collect-sessions')};
   function renderIntel() {
     if (!S.lab) return;
     IL.renderRecognizers($('recognizers'), S.lab);

@@ -64,8 +64,10 @@ CREATE TABLE IF NOT EXISTS labelled_samples (
     pot_norm DOUBLE PRECISION NOT NULL,
     data_origin TEXT NOT NULL,
     captured_at_iso TEXT NOT NULL,
+    capture_segment INTEGER,
     PRIMARY KEY (session_id, sample_idx)
 );
+ALTER TABLE labelled_samples ADD COLUMN IF NOT EXISTS capture_segment INTEGER;
 """
 _SCHEMA_LOCK = 7_163_001  # trava de aviso: dois serviços subindo juntos não criam as tabelas ao mesmo tempo
 _READY = set()             # URLs em que este processo já conferiu as tabelas
@@ -275,9 +277,10 @@ class LabelledSessionStore(Database):
                     raise ValueError("Conflito: session_id já existe no banco com conteúdo ou coorte diferente.")
                 return {"status": "duplicate", "session_id": first.session_id, "dataset_sha256": digest}
             execute_values(db, "INSERT INTO labelled_samples (session_id, sample_idx, participant_id, ts_ms, label, "
-                               "distance_cm, valid_ultrasonic, ir_detected, pot_norm, data_origin, captured_at_iso) VALUES %s",
+                               "distance_cm, valid_ultrasonic, ir_detected, pot_norm, data_origin, captured_at_iso, capture_segment) VALUES %s",
                            [(r.session_id, r.sample_idx, r.participant_id, r.ts_ms, r.label, r.distance_cm,
-                             r.valid_ultrasonic, r.ir_detected, r.pot_norm, r.data_origin, r.captured_at_iso) for r in rows])
+                             r.valid_ultrasonic, r.ir_detected, r.pot_norm, r.data_origin, r.captured_at_iso, r.capture_segment)
+                            for r in rows])
         return {"status": "persisted", "session_id": first.session_id, "dataset_sha256": digest}
 
     def record_file(self, path, cohort):
@@ -315,7 +318,7 @@ class LabelledSessionStore(Database):
             db.execute("SELECT session_id, dataset_sha256 FROM labelled_sessions WHERE cohort=%s ORDER BY session_id", (cohort,))
             expected = dict(db.fetchall())
             db.execute("SELECT s.participant_id, s.session_id, s.sample_idx, s.ts_ms, s.label, s.distance_cm, s.valid_ultrasonic, "
-                       "s.ir_detected, s.pot_norm, s.data_origin, s.captured_at_iso FROM labelled_samples s "
+                       "s.ir_detected, s.pot_norm, s.data_origin, s.captured_at_iso, s.capture_segment FROM labelled_samples s "
                        "JOIN labelled_sessions l USING (session_id) WHERE l.cohort=%s ORDER BY s.session_id, s.sample_idx", (cohort,))
             sessions = {session_id: [] for session_id in expected}
             for row in db.fetchall():

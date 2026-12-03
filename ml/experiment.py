@@ -57,7 +57,10 @@ def dataset_digest(records):
     """Hash canônico de todo registro, incluindo proveniência e data de captura."""
     digest = hashlib.sha256()
     for rec in sorted(records, key=lambda r: (r.session_id, r.sample_idx)):
-        digest.update(json.dumps(asdict(rec), sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
+        fields = asdict(rec)
+        if rec.capture_segment is None:
+            fields.pop("capture_segment")  # Preserve fingerprints for existing recordings.
+        digest.update(json.dumps(fields, sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
         digest.update(b"\n")
     return digest.hexdigest()
 

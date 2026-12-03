@@ -220,21 +220,50 @@
     synthRoot.replaceChildren(el('p', 'warn', syn.disclaimer), table);
   }
 
+  const COLLECT_LABEL = {...GESTURE_PT, NEUTRAL: 'Repouso', APPROACH: 'Aproximar', RETREAT: 'Afastar', HOLD: 'Segurar'};
+  const COLLECT_READY = 'Conecte a ESP32 e informe o código do participante, como p01.';
+
   function renderCollect(ui, rec, sessions) {
-    const active = rec && rec.active;
-    ui.start.hidden = !!active; ui.stop.hidden = !active; ui.prompt.hidden = !active;
-    ui.participant.disabled = !!active; ui.repeats.disabled = !!active;
-    if (active) {
-      ui.label.textContent = GESTURE_PT[rec.label] || rec.label;
-      ui.text.textContent = rec.prompt + (rec.next_label ? ` · depois: ${GESTURE_PT[rec.next_label] || rec.next_label}` : '');
-      ui.bar.style.width = (100 * rec.sample / rec.total) + '%';
-      ui.prompt.dataset.origin = rec.origin === 'real' ? 'real' : 'demo';
-      ui.meta.textContent = `${rec.origin === 'real' ? 'DADOS REAIS' : 'DEMONSTRAÇÃO (sintético)'} · segmento ${rec.segment}/${rec.segments} · faltam ${rec.segment_left} amostras · ${rec.sample}/${rec.total}`;
+    const active = !!rec?.active;
+    ui.start.hidden = active; ui.stop.hidden = !active; ui.prompt.hidden = !active;
+    ui.participant.disabled = active; ui.repeats.disabled = active;
+    if (rec?.plan && !ui.plan.children.length) {
+      ui.plan.replaceChildren(...rec.plan.map(stage => {
+        const li = el('li', '', COLLECT_LABEL[stage.label]);
+        li.append(el('span', '', `${stage.prepare_seconds} s de preparo + ${stage.capture_seconds} s de gravação`));
+        return li;
+      }));
     }
-    const last = rec && rec.last_result;
-    if (last) {
-      ui.result.textContent = last.ok ? `${last.message} ${last.samples} amostras em ${last.path}.` + (last.warnings && last.warnings.length ? ' Avisos: ' + last.warnings.join('; ') : '') : `${last.message}` + (last.errors && last.errors.length ? ' ' + last.errors.join('; ') : '');
+    const current = active ? rec.stage_in_repeat : 0;
+    if (ui.plan.dataset.current !== String(current)) {
+      ui.plan.dataset.current = String(current);
+      Array.from(ui.plan.children).forEach((li, i) => {
+        if (i + 1 === current) li.setAttribute('aria-current', 'step');
+        else li.removeAttribute('aria-current');
+      });
     }
+    if (active && rec.phase) {
+      const phase = rec.phase === 'capture' ? 'Gravando' : 'Prepare-se';
+      const label = COLLECT_LABEL[rec.label] || rec.label;
+      if (ui.phase.textContent !== phase) ui.phase.textContent = phase;
+      if (ui.label.textContent !== label) ui.label.textContent = label;
+      if (ui.text.textContent !== rec.prompt) ui.text.textContent = rec.prompt;
+      ui.seconds.textContent = `${Math.ceil(rec.seconds_left)} s`;
+      const remaining = Math.max(0, Math.min(100, 100 * rec.seconds_left / rec.phase_seconds));
+      ui.ring.setAttribute('stroke-dashoffset', String(100 - remaining));
+      ui.prompt.dataset.origin = rec.origin;
+      ui.prompt.dataset.phase = rec.phase;
+      const origin = rec.origin === 'real' ? 'ESP32' : 'Demonstração';
+      const next = rec.next_label ? ` · Próximo: ${COLLECT_LABEL[rec.next_label]}` : '';
+      ui.meta.textContent = `${origin} · Repetição ${rec.repeat}/${rec.repeats} · Etapa ${rec.stage_in_repeat}/${rec.plan.length}${next}`;
+    }
+    const last = rec?.last_result;
+    let result = active ? '' : COLLECT_READY;
+    if (last?.ok) result = `${last.message} ${last.samples} amostras. Sessão ${last.session_id}. Arquivo ${last.path}.`;
+    if (last && !last.ok) result = [last.message, ...(last.errors || []), 'Nenhum arquivo desta sessão foi salvo.'].join(' ');
+    if (ui.result.textContent !== result) ui.result.textContent = result;
+    ui.result.dataset.outcome = last ? (last.ok ? 'saved' : 'failed') : '';
+    ui.result.title = last?.warnings?.join(' ') || '';
     if (sessions) ui.sessions.textContent = `Sessões reais: ${sessions.real.length} · de demonstração: ${sessions.demo.length}.`;
   }
 

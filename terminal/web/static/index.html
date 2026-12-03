@@ -387,17 +387,30 @@
           <header class="panel-head"><div><span class="eyebrow">Dados reais · ESP32</span><h2>Coleta guiada</h2></div></header>
           <div class="collect-form" id="collect-form">
             <label>Participante<input id="participant" maxlength="24" placeholder="p01" autocomplete="off"></label>
-            <label>Repetições<select id="repeats"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+            <label>Repetições<select id="repeats"><option selected>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
             <button class="btn primary" id="record-start" type="button">Iniciar gravação</button>
             <button class="btn ghost" id="record-stop" type="button" hidden>Interromper</button>
           </div>
           <div class="prompt" id="collect-prompt" hidden>
-            <span class="prompt-label" id="prompt-label">—</span>
-            <span class="prompt-text" id="prompt-text"></span>
-            <div class="prompt-bar"><span id="prompt-bar"></span></div>
+            <div class="prompt-timer" aria-hidden="true">
+              <svg viewBox="0 0 100 100">
+                <circle class="prompt-ring-track" cx="50" cy="50" r="44"/>
+                <circle id="prompt-ring" class="prompt-ring-value" cx="50" cy="50" r="44" pathLength="100"/>
+              </svg>
+              <span id="prompt-seconds">—</span>
+            </div>
+            <div class="prompt-cue" aria-live="polite">
+              <small id="prompt-phase"></small>
+              <strong class="prompt-label" id="prompt-label"></strong>
+              <span class="prompt-text" id="prompt-text"></span>
+            </div>
             <small id="prompt-meta"></small>
           </div>
-          <p class="hint" id="collect-result">Repouso, aproximar, afastar, segurar. Só a ESP32 real grava em <code>data/raw/real/</code>; a demonstração grava à parte e não entra na avaliação.</p>
+          <div class="collect-plan">
+            <h3>Ordem por repetição</h3>
+            <ol id="collect-plan"></ol>
+          </div>
+          <p class="hint" id="collect-result" role="status">Conecte a ESP32 e informe o código do participante, como p01.</p>
           <p class="hint" id="collect-sessions"></p>
         </section>
         <section class="panel eval-panel">
