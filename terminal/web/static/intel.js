@@ -169,7 +169,7 @@
       const src = el('td'); src.append(el('span', 'src ' + e.source, srcName(e.source))); tr.append(src);
       tr.append(el('td', '', GESTURE_PT[e.gesture] || e.gesture));
       tr.append(el('td', 'mono', e.confidence_kind === 'softmax' ? pct(e.confidence) : e.confidence_kind === 'rule' ? 'n/a' : '—'));
-      const out = el('td'); out.append(el('span', 'out ' + e.status, e.status === 'rejected' ? reasonText(e.reason) : e.status === 'observed' ? 'observado' : e.status === 'dispatched' ? 'enviado ao módulo' : 'executado')); tr.append(out);
+      const out = el('td'); out.append(el('span', 'out ' + e.status, e.status === 'rejected' ? reasonText(e.reason) : e.status === 'observed' ? 'observado' : e.status === 'dispatched' ? 'enviado ao módulo' : e.status === 'deferred' ? 'aguardando a mão sair' : 'executado')); tr.append(out);
       tr.append(el('td', 'mono', e.action || '—'));
       return tr;
     }));
@@ -594,7 +594,7 @@
     const head = el('div', 'ml-marks'); head.append(live, mark);
     if (!last) { root.replaceChildren(labelLine(null, 'inf-label small none'), head); return; }
     const line = labelLine(last.gesture, 'inf-label small'); line.dataset.src = last.source;
-    const out = last.status === 'rejected' ? `rejeitado · ${reasonText(last.reason)}` : last.status === 'observed' ? 'observado' : last.status === 'dispatched' ? 'enviado ao módulo' : 'executado';
+    const out = last.status === 'rejected' ? `rejeitado · ${reasonText(last.reason)}` : last.status === 'observed' ? 'observado' : last.status === 'dispatched' ? 'enviado ao módulo' : last.status === 'deferred' ? 'aguardando a mão sair' : 'executado';
     root.replaceChildren(line, head, el('p', 'ml-ids', `${srcName(last.source)} · t ${(last.t / 1000).toFixed(1)} s · ${out}`));
   }
 

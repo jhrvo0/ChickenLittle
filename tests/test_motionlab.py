@@ -100,7 +100,8 @@ def test_ir_tap_dispatches_internal_action_of_active_module(tmp_path):
 
 def test_driver_selects_which_recognizer_controls_the_modules(tmp_path):
     engine, clock, _ = make_engine(tmp_path)
-    engine.set_module("slides")
+    # Canvas: aproximar age na hora (nos slides o avanço espera a mão sair, ver test_slides_long_hold).
+    engine.set_module("canvas")
     engine.set_armed(True)
     feed(engine, clock, [20.0] * 2)
     engine.on_device_gesture(device_event("APPROACH"), 300)
@@ -110,12 +111,12 @@ def test_driver_selects_which_recognizer_controls_the_modules(tmp_path):
     feed(engine, clock, [20.0])
     engine.on_device_gesture(device_event("APPROACH"), 400)
     e = engine.events[-1]
-    assert e["source"] == "device" and e["status"] == "dispatched" and e["action"] == "slides.next"
+    assert e["source"] == "device" and e["status"] == "dispatched" and e["action"] == "canvas.burst"
 
 
 def test_confidence_cooldown_repeat_lock_and_zone(tmp_path):
     engine, clock, _ = make_engine(tmp_path)
-    engine.set_module("slides")
+    engine.set_module("canvas")
     engine.set_armed(True)
     engine.update_settings({"driver": "device", "min_confidence": 0.8, "cooldown_ms": 900})
     feed(engine, clock, [20.0] * 2)

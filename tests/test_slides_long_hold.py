@@ -90,6 +90,7 @@ def test_holding_five_seconds_goes_back_exactly_one_slide_and_exit_does_not_adva
     ts = frames(engine, clock, None, 30, ts)        # mão fora: libera os gestos
     ts = frames(engine, clock, 20.0, 3, ts)
     gesture(engine, "APPROACH", ts)
+    ts = frames(engine, clock, None, 30, ts)        # passou a mão e saiu: aí avança
     assert dispatched(engine)[-1] == ("APPROACH", "slides.next")
 
 
@@ -115,3 +116,35 @@ def test_engine_hold_counts_through_noisy_ultrasonic(tmp_path):
         d = readings[i % len(readings)]
         engine.on_frame(SensorFramePayload(d, False, 0.0, d is not None), ts)
     assert [x for x in dispatched(engine) if x[0] == "LONG_HOLD"] == [("LONG_HOLD", "slides.prev")]
+
+
+def test_entering_and_holding_goes_back_one_slide_without_advancing_first(tmp_path):
+    """Mão que entra e fica: a aproximação da entrada não avança; o segurar volta 1 (saldo -1)."""
+    engine, clock = make(tmp_path)
+    ts = frames(engine, clock, 20.0, 3, 0)
+    gesture(engine, "APPROACH", ts)                  # entrada: avanço fica esperando
+    assert engine.events[-1]["status"] == "deferred" and dispatched(engine) == []
+    ts = frames(engine, clock, 20.0, 5200 // 70, ts)
+    gesture(engine, "RETREAT", ts)                   # tirar a mão depois do segurar
+    ts = frames(engine, clock, None, 30, ts)
+    assert dispatched(engine) == [("LONG_HOLD", "slides.prev")]
+
+
+def test_quick_pass_in_and_out_advances_exactly_once(tmp_path):
+    engine, clock = make(tmp_path)
+    ts = frames(engine, clock, 20.0, 3, 0)
+    gesture(engine, "APPROACH", ts)
+    ts = frames(engine, clock, 20.0, 5, ts)
+    gesture(engine, "RETREAT", ts)                   # saiu logo: vale um avanço só
+    ts = frames(engine, clock, None, 30, ts)
+    assert dispatched(engine) == [("APPROACH", "slides.next")]
+
+
+def test_pass_without_exit_gesture_advances_when_hand_leaves_the_zone(tmp_path):
+    engine, clock = make(tmp_path)
+    ts = frames(engine, clock, 20.0, 3, 0)
+    gesture(engine, "APPROACH", ts)
+    ts = frames(engine, clock, 20.0, 1500 // 70, ts)   # ficou 1,5 s, menos que o segurar
+    assert dispatched(engine) == []
+    ts = frames(engine, clock, None, 30, ts)          # saiu pela lateral, sem afastar
+    assert dispatched(engine) == [("APPROACH", "slides.next")]

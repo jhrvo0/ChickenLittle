@@ -61,6 +61,8 @@ class MotionEngine:
         self._intervals: deque = deque(maxlen=200)
         self._last_ts: int | None = None
         self._hold_suppress = False   # depois do LONG_HOLD, ignora gestos até a mão sair da zona
+        # Avanço da aproximação à espera de saber se a mão vai sair (passa) ou ficar (LONG_HOLD volta).
+        self._pending_advance: tuple | None = None
         self._apply_settings()
 
     # ------------------------------------------------------------------ ciclo de vida
@@ -79,6 +81,7 @@ class MotionEngine:
         self.ir.reset()
         self.presence.reset()
         self._hold_suppress = False
+        self._pending_advance = None
         for rec in self.recognizers.values():
             rec.reset()
         self.frames.clear()
@@ -110,6 +113,8 @@ class MotionEngine:
         elif self._last_present_host is None or (now - self._last_present_host) * 1000 > ZONE_MEMORY_MS:
             # A mão saiu da zona (e o afastamento de saída já passou): nova permanência.
             self._hold_suppress = False
+            if self._pending_advance is not None:
+                self._flush_pending_advance()   # entrou e saiu sem completar o "segurar": vale o avanço
         self.frames.append({
             "seq": self._frame_seq, "ts": ts_ms, "d": None if frame.distance_cm is None else round(frame.distance_cm, 2),
             "f": None if snap.filtered_cm is None else round(snap.filtered_cm, 2),
@@ -171,7 +176,25 @@ class MotionEngine:
         reason = self._gate(trigger, action, confidence, kind)
         if reason is not None:
             return self._record({**base, "status": "rejected", "reason": reason, "action": action, "context": context})
+        if trigger == "APPROACH" and "LONG_HOLD" in self.store.active_profile(context)["bindings"]:
+            # Com "segurar" mapeado, a mão que entra ainda pode ser um segurar: o avanço espera a mão
+            # sair (afastar ou deixar a zona). Se o LONG_HOLD vier antes, o avanço é descartado e o
+            # segurar volta exatamente 1 slide em relação a onde estava antes de a mão entrar.
+            self._pending_advance = (action, context, base, trigger)
+            return self._record({**base, "status": "deferred", "action": action, "context": context})
+        if self._pending_advance is not None and trigger in GESTURES:
+            # A mão saiu antes do segurar: vale um único avanço (o da entrada), não dois.
+            pending, self._pending_advance = self._pending_advance, None
+            return self._execute(*pending)
         return self._execute(action, context, base, trigger)
+
+    def _flush_pending_advance(self) -> None:
+        pending, self._pending_advance = self._pending_advance, None
+        if pending is not None and self.armed:
+            # Sem gatilho: o avanço pertence à entrada da mão, que já passou; não abre um novo cooldown
+            # contra o próximo gesto.
+            action, context, base, _ = pending
+            self._execute(action, context, base, None)
 
     def _gate(self, trigger: str, action: str, confidence: float | None, kind: str) -> str | None:
         s = self.store.settings
@@ -220,6 +243,7 @@ class MotionEngine:
             self._last_exec_trigger = trigger
         if trigger == "LONG_HOLD":
             self._hold_suppress = True  # tirar a mão depois de segurar não conta como afastar
+            self._pending_advance = None  # a entrada da mão fazia parte do segurar, não é avanço
         entry = self._record({**base, "status": status, "action": action, "context": context})
         if spec.kind == "system":
             entry["detail"] = "armed" if self.armed else "disarmed"

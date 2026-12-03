@@ -460,7 +460,7 @@
       const li = el('li'), info = TRIGGER_INFO[e.gesture] || {name: e.gesture};
       li.append(el('span', 't', (e.t / 1000).toFixed(1) + ' s'), el('span', 'src ' + e.source, IL.srcName(e.source)),
         el('span', 'what', info.name + (e.action ? ' → ' + ((S.catalog[e.action] || {}).label || e.action) : '')),
-        el('span', 'out ' + e.status, e.status === 'rejected' ? IL.reasonText(e.reason) : e.status === 'dispatched' ? 'enviado' : 'executado'));
+        el('span', 'out ' + e.status, e.status === 'rejected' ? IL.reasonText(e.reason) : e.status === 'dispatched' ? 'enviado' : e.status === 'deferred' ? 'aguardando' : 'executado'));
       return li;
     }));
   }
