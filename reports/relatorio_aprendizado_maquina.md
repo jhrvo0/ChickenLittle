@@ -1,4 +1,4 @@
-# MotionLab: classificação de gestos sem contato com validação por participante e pipeline de MLOps
+# MotionLab: classificação de gestos sem contato, do simulador a pessoas reais
 
 João Henrique R. V. de Oliveira, Antônio Jose Paes de Andrade Junior, Marco Antônio Maciel, Jorge Dias
 
@@ -6,9 +6,9 @@ CESAR School – Recife, PE – Brasil
 
 `{jhrvo,ajpaj,magm,jjsd}@cesar.school`
 
-**Abstract.** MotionLab classifies four hand gestures from ultrasonic and infrared readings of an ESP32. On simulated data from twelve participants, we compare a logistic regression baseline and five model families using participant-grouped validation, grid search and a held-out test set. A compact MLP reached a macro F1 of 0.982 on the test set (95% CI 0.955–1.000) and the baseline 0.953 (0.903–0.988), with no significant difference across validation folds (Wilcoxon, p = 0.578). Data arrive over MQTT and are stored in PostgreSQL; Airflow retrains, tracks experiments in MLflow and publishes the model to an API and a dashboard, all with one Docker Compose command. Results describe the simulator, not physical performance.
+**Abstract.** MotionLab classifies four hand gestures from ultrasonic readings of an ESP32. On a simulated dataset, a logistic regression baseline tied a compact MLP (test macro F1 0.953 and 0.982). With 18,505 readings from six people, the MLP that fits the board reached 0.841 on an unseen person and beat the baseline (paired difference +0.10, 95% CI 0.03 to 0.17). Leaving one real person out at a time, training only on simulated data scored 0.63, against 0.87 with real data: the simulator's velocity features do not transfer. An object inside the sensing zone made every model fire on all rest windows. The pipeline uses MQTT, PostgreSQL, Airflow, MLflow, an API and a dashboard in Docker.
 
-**Resumo.** O MotionLab classifica quatro gestos da mão com leituras de ultrassom e infravermelho de uma ESP32. Com dados simulados de doze participantes, comparamos um baseline de regressão logística e cinco famílias de modelos com validação agrupada por participante, Grid Search e teste reservado. Uma MLP compacta obteve F1-macro de 0,982 no teste (IC 95% de 0,955 a 1,000) e o baseline, 0,953 (0,903 a 0,988), sem diferença significativa na validação (Wilcoxon, p = 0,578). Os dados chegam por MQTT e ficam em PostgreSQL; o Airflow retreina, registra no MLflow e publica o modelo para uma API e um dashboard, com um comando do Docker Compose. Os resultados descrevem o simulador, não o desempenho físico.
+**Resumo.** O MotionLab classifica quatro gestos da mão com leituras de ultrassom de uma ESP32. No dataset simulado, um baseline de regressão logística empatou com uma MLP compacta (F1-macro de teste 0,953 e 0,982). Com 18.505 leituras de seis pessoas, a MLP que cabe na placa obteve 0,841 em uma pessoa nunca vista e superou o baseline (diferença pareada +0,10, IC 95% de 0,03 a 0,17). Deixando uma pessoa real de fora por vez, treinar só com o simulado rendeu 0,63, contra 0,87 com dados reais: os atributos de velocidade do simulador não transferem. Um objeto parado na zona do sensor fez todos os modelos dispararem em todo o repouso. O pipeline usa MQTT, PostgreSQL, Airflow, MLflow, API e dashboard em Docker.
 
 ## 1. Introdução
 
@@ -16,7 +16,7 @@ Interfaces por gestos sem contato precisam distinguir aproximação, afastamento
 
 Este relatório descreve a solução de ponta a ponta: a análise exploratória do dataset bootstrap, o tratamento dos dados, o protocolo de validação, a comparação de modelos com teste estatístico e a operação com MQTT, PostgreSQL, Airflow, MLflow, API de inferência, dashboard e Docker. Duas decisões orientam o trabalho. A primeira é separar os dados sempre por participante, porque janelas vizinhas da mesma pessoa são quase idênticas. A segunda é comparar os modelos com um baseline forte, para saber quanto do resultado vem do modelo e quanto vem dos atributos.
 
-Todos os dados usados aqui são simulados. Os números medem o quanto os modelos aprendem o simulador do projeto, e não o desempenho com pessoas e sensores reais. O texto mantém essa distinção em todas as seções, e a Seção 7 lista o que falta para uma validação física.
+O trabalho tem duas etapas. Nas Seções 2 a 5, o protocolo é desenvolvido sobre o dataset bootstrap, gerado pelo simulador do projeto; esses números medem o quanto os modelos aprendem o simulador. Na Seção 6, o mesmo protocolo é aplicado a sessões gravadas com a ESP32 por seis pessoas, e o simulado é comparado diretamente com o real. A distância entre as duas etapas é o principal resultado do relatório.
 
 ## 2. Dados e análise exploratória
 
@@ -177,25 +177,75 @@ Nos dois modelos do topo os erros se concentram entre RETREAT e HOLD: a MLP conf
 
 **Figura 8. Matrizes de confusão no teste, do maior para o menor F1-macro**
 
-**O que o resultado significa.** Nem a validação nem o teste separam a MLP da regressão logística: um modelo linear sobre os onze atributos resolve o problema quase tão bem quanto a rede. Isso mostra que, no dataset simulado, o mérito está nos atributos, e que a tarefa é fácil: os saltos entre trechos (Seção 2) deixam nas janelas uma assinatura que uma combinação linear já captura. O AdaBoost reforça a leitura: com árvores de base de profundidade 3 ele alcança o grupo da frente, mas ocupa 141,9 kB, contra 12,0 kB da MLP e 0,3 kB da regressão logística. Entre modelos que empatam em qualidade, a memória é o que decide. Com dados reais, em que a mão percorre o caminho entre as posições, a vantagem dos atributos deve diminuir e a comparação precisa ser refeita.
+**O que o resultado significa.** Nem a validação nem o teste separam a MLP da regressão logística: um modelo linear sobre os onze atributos resolve o problema quase tão bem quanto a rede. Isso mostra que, no dataset simulado, o mérito está nos atributos, e que a tarefa é fácil: os saltos entre trechos (Seção 2) deixam nas janelas uma assinatura que uma combinação linear já captura. O AdaBoost reforça a leitura: com árvores de base de profundidade 3 ele alcança o grupo da frente, mas ocupa 141,9 kB, contra 12,0 kB da MLP e 0,3 kB da regressão logística. Entre modelos que empatam em qualidade, a memória é o que decide. Com dados reais, em que a mão percorre o caminho entre as posições, a vantagem dos atributos deve diminuir; a Seção 6 mostra que é isso que acontece.
 
-**Modelo publicado.** O seletor do modelo embarcado escolhe pela validação, sem consultar o teste, entre as famílias que o exportador para C++ cobre (árvore, Random Forest e MLP), e escolheu a MLP de camadas 64×32. Pela estimativa do projeto, os pesos da rede e as constantes de padronização ocupam 12.008 bytes de flash (os 12,0 kB da Tabela 5), e a inferência usa 608 bytes de pilha. A execução nativa do código C++ exportado reproduziu as classes do Python nas 320 janelas do teste, com diferença máxima de probabilidade de 0,0000005. O firmware do repositório ainda leva a MLP 32×16 do experimento de referência anterior (20261201T043111_071657c0); a MLP 64×32 deste experimento foi exportada e teve a paridade verificada no computador, mas ainda não foi embarcada. Diante do empate estatístico, a regressão logística, cerca de 43 vezes menor (Tabela 5), é a candidata natural para a placa; exportá-la é o primeiro trabalho futuro. Latência e memória na própria ESP32 ainda não foram medidas.
+**Modelo publicado.** O seletor do modelo embarcado escolhe pela validação, sem consultar o teste, entre as famílias que o exportador para C++ cobre (árvore, Random Forest e MLP), e escolheu a MLP de camadas 64×32. Pela estimativa do projeto, os pesos da rede e as constantes de padronização ocupam 12.008 bytes de flash (os 12,0 kB da Tabela 5), e a inferência usa 608 bytes de pilha. A execução nativa do código C++ exportado reproduziu as classes do Python nas 320 janelas do teste, com diferença máxima de probabilidade de 0,0000005. O firmware do repositório ainda leva a MLP 32×16 do experimento de referência anterior (20261201T043111_071657c0); a MLP 64×32 deste experimento foi exportada e teve a paridade verificada no computador, mas ainda não foi embarcada. Diante do empate estatístico no simulado, a regressão logística, cerca de 43 vezes menor (Tabela 5), seria a candidata natural para a placa. Com dados reais (Seção 6) o empate desaparece, e a MLP passa a superá-la. Latência e memória na própria ESP32 ainda não foram medidas.
 
-## 6. Arquitetura, MLOps e reprodutibilidade
+## 6. Dados reais: coleta, resultados e comparação com o simulador
 
-A Figura 9 resume o caminho dos dados na solução, do dispositivo ao dashboard.
+**Coleta.** As sessões foram gravadas com a ESP32 pela coleta guiada do dashboard. Cada repetição tem sete etapas: repouso (10 s), aproximar (2 s), repouso, afastar (2 s), repouso, segurar a mão parada a cerca de 15 cm (10 s) e repouso. Antes de cada captura há um tempo de preparo, que não é gravado, e cada captura recebe um número de trecho. O pré-processamento recomeça o filtro em cada trecho, e nenhuma janela atravessa dois trechos. Uma primeira versão do protocolo, com 1,1 s por gesto e sem preparo, foi descartada: a reação da pessoa, de cerca de 0,9 s, jogava cada gesto no trecho seguinte, e os rótulos saíam deslocados.
 
-**Aquisição e MQTT.** O firmware da ESP32 publica as leituras por Wi-Fi e MQTT com TLS. Na stack Docker (Figura 9), um dispositivo simulado substitui a placa: publica uma leitura por mensagem, com QoS 1, a cada 70 ms, no mesmo tópico e contrato do firmware, sem parar. Sessões rotuladas para o treino chegam por outro tópico.
+Seis pessoas, identificadas só por código, gravaram oito sessões, com 18.505 leituras. Quatro trechos em que o rótulo não corresponde ao que o sensor registrou foram excluídos, com o motivo registrado, sem editar os arquivos: dois em que a pessoa trocou o repouso pelo segurar e dois em que a mão saiu do cone no meio do gesto. A p05 foi gravada com um objeto parado a cerca de 31 cm, dentro da zona ativa, e saiu da coorte para ser usada como teste de estresse. Ficam 15.849 leituras e 7.301 janelas de cinco pessoas. A divisão por participante reservou a p06 para o teste; p01 a p04 formam o desenvolvimento.
+
+**O que muda em relação ao simulador.** A Figura 9 mostra um trecho de cada classe. Aproximar e afastar são rampas contínuas, com leituras falsas isoladas quando a mão sai do cone, e o fundo visto no repouso muda de bancada para bancada (de 58 a 193 cm no desenvolvimento). A base é desbalanceada: aproximar e afastar têm cerca de 2,7% das janelas cada. A diferença decisiva está na velocidade. A mediana de *v_peak* fica entre 4 e 28 cm/s nas janelas reais e entre 298 e 516 cm/s nas simuladas, em todas as classes, por causa dos saltos entre trechos do simulador. São os mesmos onze atributos com distribuições que quase não se sobrepõem, um caso de mudança de domínio [Quiñonero-Candela et al. 2009]. O infravermelho disparou em 11 das 18.505 leituras e praticamente não contribui.
+
+![Sessão real](figuras-am-real/09_sessao_real.png)
+
+**Figura 9. Trechos reais de repouso, aproximar, afastar e segurar de uma mesma sessão (p03): distância a cada 70 ms**
+
+**Desenvolvimento e teste.** O protocolo das Seções 3 e 4 foi repetido sem mudanças de método: Grid Search agrupado por participante, LeaveOneGroupOut, teste reservado e reajuste dos modelos com as quatro pessoas de desenvolvimento depois da escolha. Com quatro pessoas, a validação cruzada e o LeaveOneGroupOut coincidem em quatro folds. A busca da MLP só escolhe redes que cabem nos 32 KB de flash da placa: a 128×64 rendeu 0,885 na validação, praticamente o mesmo que a 32×16 escolhida (0,882), e ficou registrada fora da escolha. A Tabela 6 reúne os resultados.
+
+**Tabela 6. Dados reais: F1-macro de treino e de validação nos quatro folds do desenvolvimento, diagnóstico de ajuste e teste na p06, com intervalo de confiança, falsos acionamentos e memória**
+
+| Modelo | Treino | Validação<br>(4 folds) | Diagnóstico | Teste<br>(p06) | IC 95% | Falsos<br>acion. | Memória |
+|:---|---:|---:|---:|---:|---:|---:|---:|
+| Regressão logística (baseline) | 0,867 | 0,803 ± 0,046 | equilibrado | 0,741 | 0,587–0,849 | 9,5% | 0,3 kB |
+| Regras (referência) | 0,670 | 0,676 ± 0,082 | subajuste | 0,745 | 0,596–0,839 | 0,0% | 0,5 kB |
+| Árvore de decisão | 0,909 | 0,718 ± 0,190 | sobreajuste | 0,752 | 0,577–0,911 | 9,5% | 0,7 kB |
+| Random Forest | 0,999 | 0,771 ± 0,153 | sobreajuste | 0,878 | 0,693–0,952 | 3,5% | 92,8 kB |
+| KNN | 1,000 | 0,845 ± 0,059 | sobreajuste | 0,842 | 0,666–0,934 | 9,5% | 264,7 kB |
+| AdaBoost | 1,000 | 0,763 ± 0,199 | sobreajuste | 0,871 | 0,692–0,962 | 7,9% | 190,6 kB |
+| MLP | 0,976 | 0,882 ± 0,059 | equilibrado | 0,841 | 0,653–0,956 | 9,5% | 4,0 kB |
+
+Os dados reais mudam três conclusões do simulado. Primeiro, **aparece sobreajuste**: árvore, Random Forest, KNN e AdaBoost acertam quase todo o treino e caem na pessoa de fora, e a árvore e o AdaBoost ficam abaixo de 0,45 sem a p04. Só a MLP e a regressão logística ficam equilibradas. Segundo, **a MLP supera o baseline linear**: no teste, a diferença pareada é de +0,100, com IC de 0,026 a 0,168 em 26 blocos, que não inclui o zero. Com mão de verdade, uma fronteira linear já não basta. Terceiro, **o teste estatístico entre modelos perde poder**: com quatro folds, o Friedman não rejeita a igualdade (p = 0,180), e o menor p possível do Wilcoxon bilateral já é 0,125, de modo que a ordem dos modelos é uma tendência. A MLP de 4,0 kB, a melhor na validação, foi a escolhida para a placa, e o C++ exportado reproduziu as previsões do Python. Random Forest e AdaBoost foram um pouco melhores na p06, com intervalos sobrepostos, mas ocupam 93 e 191 kB. O erro mais comum dos modelos treinados é ler parte do repouso da p06 como segurar; as regras não erram nisso, porque o fundo dela fica longe da zona, mas perdem a maior parte dos aproximar e afastar.
+
+**Simulado × real × misto.** Para medir o valor do simulador, cada pessoa real foi deixada de fora uma vez, e três fontes de treino foram comparadas nela com os mesmos modelos e hiperparâmetros: só o dataset simulado, só as outras pessoas reais e as duas juntas (Tabela 7 e Figura 10).
+
+**Tabela 7. F1-macro na pessoa real deixada de fora (média ± desvio em cinco rodadas) por fonte de treino**
+
+| Modelo | Só simulado | Só real | Simulado + real |
+|:---|---:|---:|---:|
+| Regressão logística (baseline) | 0,626 ± 0,070 | 0,800 ± 0,047 | 0,774 ± 0,036 |
+| Regras (referência) | 0,690 ± 0,078 | 0,690 ± 0,078 | 0,690 ± 0,078 |
+| Árvore de decisão | 0,708 ± 0,144 | 0,656 ± 0,209 | 0,835 ± 0,055 |
+| Random Forest | 0,661 ± 0,056 | 0,869 ± 0,052 | 0,880 ± 0,062 |
+| KNN | 0,639 ± 0,077 | 0,860 ± 0,040 | 0,848 ± 0,046 |
+| AdaBoost | 0,684 ± 0,086 | 0,788 ± 0,189 | 0,858 ± 0,076 |
+| MLP | 0,628 ± 0,085 | 0,866 ± 0,055 | 0,877 ± 0,054 |
+
+![Simulado, real e misto](figuras-am-real/10_simulado_real.png)
+
+**Figura 10. F1-macro agregado nas pessoas reais deixadas de fora, por modelo e fonte de treino, com intervalo de 95% por bootstrap de episódios**
+
+Treinar só com o simulado deixa todos os modelos entre 0,63 e 0,71, no nível das regras fixas (0,69): é a mudança de domínio descrita acima. Com dados reais, a MLP sobe para 0,866, e o ganho aparece em todas as cinco pessoas. Juntar o simulado ao real quase não muda os melhores modelos (a MLP vai a 0,877, com intervalos sobrepostos), mas estabiliza os de alta variância: a árvore sobe de 0,656 para 0,835 e o AdaBoost de 0,788 para 0,858, porque o volume extra reduz o sobreajuste. A regressão logística piora um pouco, puxada pelos dados simulados. O simulador serve para desenvolver o pipeline e, no máximo, como reforço de dados; não substitui a coleta.
+
+**Teste de estresse.** Na p05, com um objeto parado a 31 cm, todos os modelos, nos três regimes de treino, classificaram 100% das janelas de repouso como gesto, e o F1-macro ficou entre 0,34 e 0,49. Para o sensor, um objeto parado na zona é indistinguível de uma mão parada. Mais dados ou outro modelo não resolvem; a solução está na instalação, com o cone livre até 80 cm, e define o escopo de uso do sistema.
+
+## 7. Arquitetura, MLOps e reprodutibilidade
+
+A Figura 11 resume o caminho dos dados na solução, do dispositivo ao dashboard.
+
+**Aquisição e MQTT.** O firmware da ESP32 publica as leituras por Wi-Fi e MQTT com TLS. Na stack Docker (Figura 11), um dispositivo simulado substitui a placa: publica uma leitura por mensagem, com QoS 1, a cada 70 ms, no mesmo tópico e contrato do firmware, sem parar. Sessões rotuladas para o treino chegam por outro tópico.
 
 ![Arquitetura](figuras-am/09_arquitetura.png)
 
-**Figura 9. Caminho dos dados na solução: aquisição, MQTT, armazenamento, pipeline, rastreamento, API e dashboard**
+**Figura 11. Caminho dos dados na solução: aquisição, MQTT, armazenamento, pipeline, rastreamento, API e dashboard**
 
-**Recepção e armazenamento.** Um consumidor valida cada mensagem contra o contrato, rejeita duplicatas e só confirma o recebimento ao broker depois de gravar no PostgreSQL. As leituras do dispositivo ficam em uma tabela e as sessões rotuladas em outras duas, com o hash SHA-256 de cada sessão; a leitura posterior confere esse hash. Se o banco ficar fora do ar por instantes, o consumidor espera e o broker guarda as mensagens; no ensaio de falha, nenhuma leitura se perdeu. A Figura 10 mostra a stack em execução: as leituras chegam por MQTT, passam pelo banco e são classificadas ao vivo.
+**Recepção e armazenamento.** Um consumidor valida cada mensagem contra o contrato, rejeita duplicatas e só confirma o recebimento ao broker depois de gravar no PostgreSQL. As leituras do dispositivo ficam em uma tabela e as sessões rotuladas em outras duas, com o hash SHA-256 de cada sessão; a leitura posterior confere esse hash. Se o banco ficar fora do ar por instantes, o consumidor espera e o broker guarda as mensagens; no ensaio de falha, nenhuma leitura se perdeu. A Figura 12 mostra a stack em execução: as leituras chegam por MQTT, passam pelo banco e são classificadas ao vivo.
 
 ![Dashboard](figuras-am/painel_operacao.png)
 
-**Figura 10. Dashboard MotionLab, nível Operação, durante a execução da stack com o dispositivo simulado: leituras recebidas por MQTT com a classe prevista em cada janela, serviços e indicadores**
+**Figura 12. Dashboard MotionLab, nível Operação, durante a execução da stack com o dispositivo simulado: leituras recebidas por MQTT com a classe prevista em cada janela, serviços e indicadores**
 
 **Pipeline no Airflow.** Um DAG com seis tarefas roda na subida da stack e depois a cada 15 minutos: configuração; ingestão, que lê do banco as sessões recebidas, junta com o dataset bootstrap e grava um snapshot imutável identificado pelo hash do conteúdo; preparação, que valida, filtra e gera o arquivo de janelas e atributos; verificação de dados novos, que encerra a execução quando nada mudou desde o último treino; treino, com Grid Search no perfil compacto, validação agrupada e teste; e publicação do modelo validado.
 
@@ -203,21 +253,21 @@ A Figura 9 resume o caminho dos dados na solução, do dispositivo ao dashboard.
 
 **Integração e API.** A API de inferência carrega o modelo publicado e passa a classificar, sem intervenção, tudo o que chega: cada janela de cada sessão nova e as leituras do dispositivo ao vivo. Para as sessões rotuladas ela compara a previsão com o rótulo e separa o acerto nas sessões que o modelo não usou no treino do acerto nas que usou, que é otimista.
 
-**Dashboard.** O dashboard MotionLab consome a API e tem quatro níveis no painel Motion Intelligence: sinais ao vivo; modelos e experimentos, com métricas, matriz de confusão e as combinações do Grid Search; inferências, com a linha do tempo de cada sessão; e operação (Figura 10), que acompanha em tempo de execução os serviços, as leituras que chegam por MQTT e passam pelo banco, os indicadores e o caminho dos dados até o modelo em produção. Na execução da figura, o modelo publicado acertou 99,6% das 237 janelas de três sessões que não participaram do treino.
+**Dashboard.** O dashboard MotionLab consome a API e tem quatro níveis no painel Motion Intelligence: sinais ao vivo; modelos e experimentos, com métricas, matriz de confusão e as combinações do Grid Search; inferências, com a linha do tempo de cada sessão; e operação (Figura 12), que acompanha em tempo de execução os serviços, as leituras que chegam por MQTT e passam pelo banco, os indicadores e o caminho dos dados até o modelo em produção. Na execução da figura, o modelo publicado acertou 99,6% das 237 janelas de três sessões que não participaram do treino.
 
 **Docker e verificação.** Toda a solução sobe com um único comando, *docker compose up --build*: broker, dispositivo simulado, consumidor, PostgreSQL, Airflow, MLflow, API e dashboard. Um verificador automático percorre 26 conferências de ponta a ponta, entre elas o registro no MLflow, a deduplicação de mensagens, a inferência em dados novos, a gravação no banco e a recuperação depois de derrubar, um por vez, o consumidor, o broker, a API, o MLflow e o banco de dados.
 
-O experimento deste relatório é o 20261201T230248_7b8c0c14, executado a partir do commit b3cacfb do repositório, sem alterações locais, sobre o dataset de hash 38ad556d. Manifesto, avaliação, notebooks executados e o código que gera as figuras, as tabelas e este documento estão no repositório [Grupo 5 2026].
+O experimento simulado deste relatório é o 20261201T230248_7b8c0c14, executado a partir do commit b3cacfb do repositório, sem alterações locais, sobre o dataset de hash 38ad556d; as grades de Random Forest e AdaBoost foram ampliadas depois, para a coorte real. O experimento real é o 20261203T185532_747c47b8, do commit 471d66f, sobre a coorte de hash 7a3d39cb. Manifesto, avaliação, notebooks executados e o código que gera as figuras, as tabelas e este documento estão no repositório [Grupo 5 2026].
 
-## 7. Limitações e trabalhos futuros
+## 8. Limitações e trabalhos futuros
 
-Todos os dados são simulados. O simulador troca de gesto com saltos instantâneos, tem pouca variação entre participantes e faz do infravermelho uma função exata da distância. Os resultados mostram que a tarefa é fácil para o simulador; não mostram que o sistema funciona assim com pessoas. Janelas sobrepostas reduzem a independência das observações e a busca de hiperparâmetros não usa validação aninhada. Dois participantes de teste são poucos: o intervalo de confiança do teste mede a variação entre os episódios desses dois participantes, não a variação entre pessoas, e por isso é otimista.
+A coorte real tem cinco pessoas, uma delas no teste, todas do círculo do grupo, na mesma bancada e com o mesmo sensor. Os intervalos de confiança são largos, os testes estatísticos entre modelos têm pouco poder com quatro folds e o intervalo do teste mede a variação entre os episódios de uma pessoa, não entre pessoas. Os gestos foram feitos sob instrução, em tempos fixos; gestos espontâneos podem ser mais difíceis. Janelas sobrepostas reduzem a independência das observações, e a busca de hiperparâmetros não usa validação aninhada. Objetos parados dentro da zona ativa enganam qualquer modelo, como mostrou a p05.
 
-O próximo passo é coletar sessões com participantes reais, seguindo o guia de coleta do projeto, reservando os participantes de teste antes de explorar os dados e avaliando a coorte real separadamente da simulada. As métricas prioritárias nessa etapa são o F1 em HOLD e RETREAT, os falsos acionamentos em períodos longos sem gesto e a latência medida na ESP32. Ficam também para essa etapa a atualização do modelo do firmware, com a exportação da regressão logística, a redução dos atributos de direção redundantes e a validação aninhada.
+Os próximos passos são ampliar a coorte com pessoas de fora do grupo e bancadas diferentes, gravar gestos em ritmo livre, embarcar a MLP escolhida e medir na própria ESP32 a latência e a memória, reduzir os atributos de direção redundantes e usar validação aninhada quando houver pessoas suficientes.
 
-## 8. Conclusão
+## 9. Conclusão
 
-O MotionLab integra aquisição por sistema embarcado, MQTT, PostgreSQL, Airflow, MLflow, API, dashboard e Docker em um pipeline reprodutível, que retreina e publica o modelo quando chegam dados novos. Com validação agrupada por participante, Grid Search sem vencedor em borda ampliável e teste com intervalo de confiança, a MLP e o baseline de regressão logística não se distinguem no dataset simulado, nem na validação nem no teste, e a memória favorece o baseline; a MLP roda em C++ com o mesmo resultado do Python. A validação com usuários reais é a etapa que falta para sustentar o uso físico.
+O MotionLab integra aquisição por sistema embarcado, MQTT, PostgreSQL, Airflow, MLflow, API, dashboard e Docker em um pipeline reprodutível, que retreina e publica o modelo quando chegam dados novos. No simulado, com validação agrupada por participante, Grid Search e teste com intervalo de confiança, a MLP e o baseline linear empataram. Com seis pessoas reais, o quadro mudou: a MLP que cabe na ESP32 superou o baseline em uma pessoa nunca vista, os modelos de árvore passaram a sobreajustar e treinar só com o simulador rendeu o mesmo que regras fixas. O resultado principal é que o simulador valida o pipeline, mas não substitui dados reais, e que a instalação do sensor limita o que qualquer modelo consegue.
 
 ## Referências
 
@@ -231,6 +281,7 @@ O MotionLab integra aquisição por sistema embarcado, MQTT, PostgreSQL, Airflow
 - Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics*, 6(2):65–70.
 - Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. *The Annals of Statistics*, 17(3):1217–1241.
 - Pedregosa, F. et al. (2011). Scikit-learn: machine learning in Python. *Journal of Machine Learning Research*, 12:2825–2830.
+- Quiñonero-Candela, J., Sugiyama, M., Schwaighofer, A. e Lawrence, N. D. (2009). *Dataset Shift in Machine Learning*. MIT Press, Cambridge.
 - Roberts, D. R. et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40(8):913–929.
 - Varma, S. e Simon, R. (2006). Bias in error estimation when using cross-validation for model selection. *BMC Bioinformatics*, 7:91.
 - Zaharia, M. et al. (2018). Accelerating the machine learning lifecycle with MLflow. *IEEE Data Engineering Bulletin*, 41(4):39–45.

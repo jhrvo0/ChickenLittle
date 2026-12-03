@@ -54,7 +54,7 @@ def descriptive_statistics(run):
             for i, name in enumerate(FEATURE_NAMES)}
 
 
-def _fit_figure(cv, path):
+def _fit_figure(cv, path, n_folds=5):
     """Treino × validação por modelo: a distância entre os dois pontos é a diferença de generalização."""
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
@@ -73,7 +73,7 @@ def _fit_figure(cv, path):
     ax.set_xlim(0, 1.02)
     ax.set_ylim(-0.6, len(names) - 0.4)
     viz.decimal_comma(ax.xaxis, 1)
-    ax.set_xlabel("F1-macro na validação cruzada agrupada por participante (5 folds)")
+    ax.set_xlabel(f"F1-macro na validação cruzada agrupada por participante ({n_folds} folds)")
     ax.grid(axis="x")
     ax.grid(axis="y", visible=False)
     ax.text(1.035, len(names) - 0.35, "validação  ·  treino − validação", va="bottom", ha="left", fontsize=8, color=viz.INK_SECONDARY)
@@ -212,6 +212,75 @@ def _architecture_figure(path):
     plt.close(fig)
 
 
+REGIME_COLORS = {"simulado": "#9c9c9c", "real": "#257de0", "misto": "#0e3d7e"}
+REGIME_LABELS = {"simulado": "só simulado", "real": "só real", "misto": "simulado + real"}
+
+
+def _sim2real_figure(result, path):
+    """F1-macro agregado nas pessoas reais deixadas de fora, por modelo e fonte de treino, com IC 95%."""
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from ml import viz
+
+    summary = result["summary"]
+    names = sorted(summary["real"], key=lambda n: summary["real"][n].get("pooled_f1_macro") or 0)
+    offsets = {"simulado": -0.22, "real": 0.0, "misto": 0.22}
+    fig, ax = plt.subplots(figsize=(7.2, 0.5 * len(names) + 1.2))
+    for y, name in enumerate(names):
+        for regime, dy in offsets.items():
+            entry = summary[regime][name]
+            if entry.get("pooled_f1_macro") is None:
+                continue
+            low, high = entry["pooled_f1_macro_ci95"]
+            ax.errorbar(entry["pooled_f1_macro"], y + dy, xerr=[[entry["pooled_f1_macro"] - low], [high - entry["pooled_f1_macro"]]],
+                        fmt="o", color=REGIME_COLORS[regime], markersize=6, elinewidth=1.3, capsize=2.5, zorder=3)
+        ax.text(1.03, y, " · ".join(viz.pt(summary[r][name]["pooled_f1_macro"], 2) for r in offsets),
+                va="center", ha="left", fontsize=8.5, color=viz.INK)
+    ax.set_yticks(range(len(names)), [LABELS.get(n, n) for n in names])
+    ax.set_xlim(0, 1.02)
+    ax.set_ylim(-0.6, len(names) - 0.4)
+    viz.decimal_comma(ax.xaxis, 1)
+    ax.set_xlabel(f"F1-macro nas pessoas reais deixadas de fora ({len(result['participants'])} rodadas, IC 95% por episódios)")
+    ax.grid(axis="x")
+    ax.grid(axis="y", visible=False)
+    ax.text(1.03, len(names) - 0.35, "simulado · real · misto", va="bottom", ha="left", fontsize=8, color=viz.INK_SECONDARY)
+    ax.legend(handles=[Line2D([], [], marker="o", linestyle="", color=REGIME_COLORS[r], label=REGIME_LABELS[r]) for r in offsets],
+              loc="upper left", bbox_to_anchor=(0, -0.13), ncols=3)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def _real_trace_figure(run, manifest, path):
+    """Um trecho de cada gesto de uma pessoa real: o movimento contínuo e as leituras falsas do sensor."""
+    import matplotlib.pyplot as plt
+    from ml import viz
+    from ml.preprocessing.windowing import load_raw_records_from_path
+
+    rows = [r for r in load_raw_records_from_path(run / "corpus.jsonl") if r.capture_segment is not None]
+    sessions = sorted({r.session_id for r in rows})
+    session = next((s for s in sessions if "p03" in s), sessions[0])
+    rows = [r for r in rows if r.session_id == session]
+    wanted, picked = ["APPROACH", "RETREAT", "HOLD"], {}
+    for r in rows:
+        if r.label in wanted and r.label not in picked:
+            picked[r.label] = r.capture_segment
+    picked["NEUTRAL"] = next(r.capture_segment for r in rows if r.label == "NEUTRAL")
+    fig, axes = plt.subplots(1, 4, figsize=(7.4, 2.4), sharey=True)
+    for ax, label in zip(axes, ["NEUTRAL", "APPROACH", "RETREAT", "HOLD"]):
+        seg = [r for r in rows if r.capture_segment == picked[label]][:40]
+        t = [(r.ts_ms - seg[0].ts_ms) / 1000 for r in seg]
+        d = [r.distance_cm if r.distance_cm is not None else float("nan") for r in seg]
+        ax.plot(t, d, "-", color=viz.AXIS, linewidth=1, zorder=1)
+        ax.plot(t, d, "o", color=viz.CLASS_COLORS[label], markersize=3.2, zorder=2)
+        ax.set_title(viz.CLASS_LABELS[label].split(" · ")[1], fontsize=9.5)
+        ax.set_xlabel("tempo (s)")
+        viz.decimal_comma(ax.xaxis, 1)
+    axes[0].set_ylabel("distância (cm)")
+    axes[0].set_ylim(0, 240)
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def build(run_dir, output):
     import matplotlib
     matplotlib.use("Agg")
@@ -232,15 +301,24 @@ def build(run_dir, output):
         produced.add(source.name)
 
     validation = manifest["validation"]
-    _fit_figure(validation["group_kfold"]["models"], out / "06_ajuste.png")
+    _fit_figure(validation["group_kfold"]["models"], out / "06_ajuste.png", validation["group_kfold"].get("n_splits", 5))
     produced.add("06_ajuste.png")
     if validation["leave_one_group_out"].get("models"):
         _stability_figure(validation["leave_one_group_out"], out / "07_estabilidade.png")
         produced.add("07_estabilidade.png")
     _confusion_figure(report, manifest["training"]["class_names"], out / "08_matrizes.png")
     produced.add("08_matrizes.png")
-    _architecture_figure(out / "09_arquitetura.png")
-    produced.add("09_arquitetura.png")
+    if manifest["cohort"] == "real":
+        _real_trace_figure(run, manifest, out / "09_sessao_real.png")
+        produced.add("09_sessao_real.png")
+        sim2real = _find_sim2real(run, out)
+        if sim2real is not None:
+            _sim2real_figure(sim2real, out / "10_simulado_real.png")
+            produced.add("10_simulado_real.png")
+    else:
+        sim2real = None
+        _architecture_figure(out / "09_arquitetura.png")
+        produced.add("09_arquitetura.png")
     # Figuras numeradas de execuções anteriores, com outros nomes, não ficam misturadas às atuais.
     for stale in out.glob("*.png"):
         if re.fullmatch(r"\d\d_.+\.png", stale.name) and stale.name not in produced:
@@ -276,9 +354,22 @@ def build(run_dir, output):
         "model_comparison": manifest.get("model_comparison"),
         "selected_model": manifest["selected_model"], "export": manifest.get("export"),
         "figures": sorted(produced),
+        "cohort": manifest["cohort"], "exclusions": manifest.get("exclusions", []), "refit": manifest.get("refit"),
+        "stress_test": manifest.get("stress_test"),
+        "sim2real": None if sim2real is None else {"participants": sim2real["participants"], "summary": sim2real["summary"],
+                                                    "per_person": {r: {n: [f["regimes"][r]["models"][n].get("f1_macro") for f in sim2real["folds"]]
+                                                                       for n in sim2real["summary"][r]} for r in sim2real["regimes"]},
+                                                    "stress_test": sim2real.get("stress_test")},
     }
     (out / "tabelas.json").write_text(json.dumps(tables, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return out
+
+
+def _find_sim2real(run, out):
+    for candidate in (run / "sim2real.json", out.parent / "experimento_real" / "sim2real.json"):
+        if candidate.is_file():
+            return json.loads(candidate.read_text(encoding="utf-8"))
+    return None
 
 
 def main(argv=None):

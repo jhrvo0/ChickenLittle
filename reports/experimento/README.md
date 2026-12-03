@@ -11,7 +11,7 @@ Os dois arquivos são cópias do que o experimento grava em `data/experiments/sy
 
 ## Como reproduzir
 
-Na raiz do repositório, com o ambiente virtual ativo:
+Depois desta execução, as grades de Random Forest e AdaBoost foram ampliadas e a busca da MLP passou a respeitar o orçamento de flash da ESP32, por causa da coorte real ([`../experimento_real/`](../experimento_real/)). Para reproduzir exatamente estes números, use o código do commit da execução (`git checkout b3cacfb`) e, na raiz do repositório, com o ambiente virtual ativo:
 
 ```
 python -m ml.experiment --raw-dir data/bootstrap --cohort synthetic --extended-models --learned-baseline --search grid --leave-one-group-out --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db

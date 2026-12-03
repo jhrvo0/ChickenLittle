@@ -1,0 +1,950 @@
+{
+  "stress_test": {
+    "participants": [
+      "p05"
+    ],
+    "windows": 1064,
+    "regimes": {
+      "real": {
+        "rule_baseline": {
+          "f1_macro": 0.36660396716826266,
+          "false_activation_rate_neutral": 1.0
+        },
+        "decision_tree": {
+          "f1_macro": 0.4594368344813248,
+          "false_activation_rate_neutral": 1.0
+        },
+        "random_forest": {
+          "f1_macro": 0.48181574239713776,
+          "false_activation_rate_neutral": 1.0
+        },
+        "mlp_compact": {
+          "f1_macro": 0.49403131678626655,
+          "false_activation_rate_neutral": 1.0
+        },
+        "knn": {
+          "f1_macro": 0.4615930564767762,
+          "false_activation_rate_neutral": 1.0
+        },
+        "adaboost": {
+          "f1_macro": 0.4886146192116342,
+          "false_activation_rate_neutral": 1.0
+        },
+        "logistic_regression_baseline": {
+          "f1_macro": 0.33803363086283555,
+          "false_activation_rate_neutral": 1.0
+        }
+      },
+      "simulado": {
+        "rule_baseline": {
+          "f1_macro": 0.36660396716826266,
+          "false_activation_rate_neutral": 1.0
+        },
+        "decision_tree": {
+          "f1_macro": 0.3844034463371197,
+          "false_activation_rate_neutral": 1.0
+        },
+        "random_forest": {
+          "f1_macro": 0.3699040019947637,
+          "false_activation_rate_neutral": 1.0
+        },
+        "mlp_compact": {
+          "f1_macro": 0.22636217948717946,
+          "false_activation_rate_neutral": 1.0
+        },
+        "knn": {
+          "f1_macro": 0.2710493317036662,
+          "false_activation_rate_neutral": 1.0
+        },
+        "adaboost": {
+          "f1_macro": 0.3389737021698281,
+          "false_activation_rate_neutral": 1.0
+        },
+        "logistic_regression_baseline": {
+          "f1_macro": 0.20247602339181286,
+          "false_activation_rate_neutral": 1.0
+        }
+      },
+      "misto": {
+        "rule_baseline": {
+          "f1_macro": 0.36660396716826266,
+          "false_activation_rate_neutral": 1.0
+        },
+        "decision_tree": {
+          "f1_macro": 0.46121920863875854,
+          "false_activation_rate_neutral": 1.0
+        },
+        "random_forest": {
+          "f1_macro": 0.4598520410130962,
+          "false_activation_rate_neutral": 1.0
+        },
+        "mlp_compact": {
+          "f1_macro": 0.5021576289594787,
+          "false_activation_rate_neutral": 1.0
+        },
+        "knn": {
+          "f1_macro": 0.4779217131722119,
+          "false_activation_rate_neutral": 1.0
+        },
+        "adaboost": {
+          "f1_macro": 0.48166608828774815,
+          "false_activation_rate_neutral": 1.0
+        },
+        "logistic_regression_baseline": {
+          "f1_macro": 0.3890975862292112,
+          "false_activation_rate_neutral": 1.0
+        }
+      }
+    }
+  },
+  "protocol": "leave_one_real_participant_out",
+  "participants": [
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "p06"
+  ],
+  "regimes": [
+    "real",
+    "simulado",
+    "misto"
+  ],
+  "class_names": [
+    "NEUTRAL",
+    "APPROACH",
+    "RETREAT",
+    "HOLD"
+  ],
+  "training_config": {
+    "seed": 42,
+    "class_names": [
+      "NEUTRAL",
+      "APPROACH",
+      "RETREAT",
+      "HOLD"
+    ],
+    "dt_max_depth": 5,
+    "dt_min_samples_leaf": 1,
+    "rf_n_estimators": 25,
+    "rf_max_depth": 12,
+    "rf_min_samples_leaf": 1,
+    "mlp_hidden_layers": [
+      32,
+      16
+    ],
+    "mlp_max_iter": 1200,
+    "mlp_alpha": 0.01,
+    "include_learned_baseline": true,
+    "lr_c": 100.0,
+    "include_extended_candidates": true,
+    "knn_n_neighbors": 1,
+    "knn_weights": "uniform",
+    "ada_n_estimators": 100,
+    "ada_learning_rate": 1.0,
+    "ada_base_depth": 6
+  },
+  "folds": [
+    {
+      "held_out": "p01",
+      "test_windows": 1064,
+      "regimes": {
+        "real": {
+          "train_windows": 6237,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.5798765773602659
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.4090253742443008
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.8912165608705509
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.8987920085043066
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.8715886389299053
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.883766871310787
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.869881221719457
+            }
+          }
+        },
+        "simulado": {
+          "train_windows": 1918,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.5798765773602659
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.7432289335032198
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.5858222713864307
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.517348981077147
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.5914835674718748
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.5869284660766961
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.5892282496264797
+            }
+          }
+        },
+        "misto": {
+          "train_windows": 8155,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.5798765773602659
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.852332738553211
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.9064633928403469
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.9098133033117554
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.8709092334924156
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.8915665151420802
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.8231843761077632
+            }
+          }
+        }
+      }
+    },
+    {
+      "held_out": "p02",
+      "test_windows": 2706,
+      "regimes": {
+        "real": {
+          "train_windows": 4595,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.6117801603735097
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.9364337616267943
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.9490411771120442
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.9389145008019639
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.923040780761369
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.9743932638923072
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7746225139803324
+            }
+          }
+        },
+        "simulado": {
+          "train_windows": 1918,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.6117801603735097
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.8068265393813402
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.6370145950224831
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.5332403554587299
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.5162720376804875
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.6165011902606555
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.5148649651189207
+            }
+          }
+        },
+        "misto": {
+          "train_windows": 6513,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.6117801603735097
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.9307907891747632
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.9409374911483843
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.942553384702241
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.9228681170091882
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.9314962355870045
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7138265368135536
+            }
+          }
+        }
+      }
+    },
+    {
+      "held_out": "p03",
+      "test_windows": 1065,
+      "regimes": {
+        "real": {
+          "train_windows": 6236,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7690576064329074
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.7649426053313528
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.7918689966311583
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.7873581640909371
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.8000376208599126
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.7680478148969111
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7765168114908458
+            }
+          }
+        },
+        "simulado": {
+          "train_windows": 1918,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7690576064329074
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.7247706720447596
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.7234825250941156
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.6954189856066124
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.6779054552575581
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.7403163680019504
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.6926855036463037
+            }
+          }
+        },
+        "misto": {
+          "train_windows": 8154,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7690576064329074
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.772519636474539
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.8248653795469185
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.8084135087522001
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.7972238256542272
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.7401436242031747
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7675501775011224
+            }
+          }
+        }
+      }
+    },
+    {
+      "held_out": "p04",
+      "test_windows": 1046,
+      "regimes": {
+        "real": {
+          "train_windows": 6255,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7438453941189658
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.4150336756937326
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.8458055814220197
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.8848817626967309
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.8644837245242925
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.43213035960560714
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.8373983739837398
+            }
+          }
+        },
+        "simulado": {
+          "train_windows": 1918,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7438453941189658
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.4318772044601206
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.6294278447782367
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.6799440786862447
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.6686454609578557
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.6553349684380241
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7073991903494401
+            }
+          }
+        },
+        "misto": {
+          "train_windows": 8173,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7438453941189658
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.7916090182219214
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.7890898490255529
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.818863724508948
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.8060495586472631
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.7980613669047972
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7893498427131409
+            }
+          }
+        }
+      }
+    },
+    {
+      "held_out": "p06",
+      "test_windows": 1420,
+      "regimes": {
+        "real": {
+          "train_windows": 5881,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7444946385978226
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.7522586530008891
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.8658982395543187
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.8219732684304265
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.8421776618972293
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.8798409430750366
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7406115802245443
+            }
+          }
+        },
+        "simulado": {
+          "train_windows": 1918,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7444946385978226
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.8355027355918232
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.7295971313013315
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.7151940329436997
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.7391466419223507
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.8209424267250014
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.6278540752067381
+            }
+          }
+        },
+        "misto": {
+          "train_windows": 7799,
+          "models": {
+            "rule_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7444946385978226
+            },
+            "decision_tree": {
+              "status": "evaluated",
+              "f1_macro": 0.8256947238817886
+            },
+            "random_forest": {
+              "status": "evaluated",
+              "f1_macro": 0.9376081072995774
+            },
+            "mlp_compact": {
+              "status": "evaluated",
+              "f1_macro": 0.9064529257141514
+            },
+            "knn": {
+              "status": "evaluated",
+              "f1_macro": 0.8451820006096322
+            },
+            "adaboost": {
+              "status": "evaluated",
+              "f1_macro": 0.9265059820288672
+            },
+            "logistic_regression_baseline": {
+              "status": "evaluated",
+              "f1_macro": 0.7760031216564854
+            }
+          }
+        }
+      }
+    }
+  ],
+  "summary": {
+    "real": {
+      "rule_baseline": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6898108753766943,
+        "f1_macro_std": 0.07792872374561541,
+        "pooled_f1_macro": 0.685644871805463,
+        "pooled_f1_macro_ci95": [
+          0.6374917105593064,
+          0.7273216180283281
+        ],
+        "ci_blocks": 127
+      },
+      "decision_tree": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6555388139794139,
+        "f1_macro_std": 0.2092068287356773,
+        "pooled_f1_macro": 0.6397894767336167,
+        "pooled_f1_macro_ci95": [
+          0.5677392324517139,
+          0.7217654467721655
+        ],
+        "ci_blocks": 127
+      },
+      "random_forest": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.8687661111180184,
+        "f1_macro_std": 0.051762313978546526,
+        "pooled_f1_macro": 0.8888575112704271,
+        "pooled_f1_macro_ci95": [
+          0.8439079324145322,
+          0.9240640543123285
+        ],
+        "ci_blocks": 127
+      },
+      "mlp_compact": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.8663839409048728,
+        "f1_macro_std": 0.05453533827938883,
+        "pooled_f1_macro": 0.8770718206787379,
+        "pooled_f1_macro_ci95": [
+          0.8207388996235019,
+          0.9199622987576175
+        ],
+        "ci_blocks": 127
+      },
+      "knn": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.8602656853945417,
+        "f1_macro_std": 0.0401031422230357,
+        "pooled_f1_macro": 0.8749403452940931,
+        "pooled_f1_macro_ci95": [
+          0.8275922898240127,
+          0.9149301786136437
+        ],
+        "ci_blocks": 127
+      },
+      "adaboost": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.7876358505561297,
+        "f1_macro_std": 0.18941442865353805,
+        "pooled_f1_macro": 0.739387045296515,
+        "pooled_f1_macro_ci95": [
+          0.6835279595828683,
+          0.819209878612493
+        ],
+        "ci_blocks": 127
+      },
+      "logistic_regression_baseline": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.7998061002797839,
+        "f1_macro_std": 0.0469133176886579,
+        "pooled_f1_macro": 0.7909140705401013,
+        "pooled_f1_macro_ci95": [
+          0.7410496214369992,
+          0.8324700443453704
+        ],
+        "ci_blocks": 127
+      }
+    },
+    "simulado": {
+      "rule_baseline": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6898108753766943,
+        "f1_macro_std": 0.07792872374561541,
+        "pooled_f1_macro": 0.685644871805463,
+        "pooled_f1_macro_ci95": [
+          0.6374917105593064,
+          0.7273216180283281
+        ],
+        "ci_blocks": 127
+      },
+      "decision_tree": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.7084412169962526,
+        "f1_macro_std": 0.14407552916485594,
+        "pooled_f1_macro": 0.6655160135640825,
+        "pooled_f1_macro_ci95": [
+          0.6079303425633195,
+          0.7296874230510602
+        ],
+        "ci_blocks": 127
+      },
+      "random_forest": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6610688735165196,
+        "f1_macro_std": 0.05627326214798747,
+        "pooled_f1_macro": 0.6717434991027706,
+        "pooled_f1_macro_ci95": [
+          0.6197907385821354,
+          0.7139548395349233
+        ],
+        "ci_blocks": 127
+      },
+      "mlp_compact": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6282292867544867,
+        "f1_macro_std": 0.0849341882541405,
+        "pooled_f1_macro": 0.6224657878525348,
+        "pooled_f1_macro_ci95": [
+          0.5759801144699973,
+          0.6628958391930065
+        ],
+        "ci_blocks": 127
+      },
+      "knn": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6386906326580253,
+        "f1_macro_std": 0.0771249936752844,
+        "pooled_f1_macro": 0.6272853007138324,
+        "pooled_f1_macro_ci95": [
+          0.5753539267834064,
+          0.6700371771927577
+        ],
+        "ci_blocks": 127
+      },
+      "adaboost": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6840046839004655,
+        "f1_macro_std": 0.08570346256887093,
+        "pooled_f1_macro": 0.6902711102318978,
+        "pooled_f1_macro_ci95": [
+          0.6282914372730015,
+          0.7409681808677805
+        ],
+        "ci_blocks": 127
+      },
+      "logistic_regression_baseline": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6264063967895763,
+        "f1_macro_std": 0.0703968095765371,
+        "pooled_f1_macro": 0.6076422140117966,
+        "pooled_f1_macro_ci95": [
+          0.555862918023877,
+          0.6520498900393854
+        ],
+        "ci_blocks": 127
+      }
+    },
+    "misto": {
+      "rule_baseline": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.6898108753766943,
+        "f1_macro_std": 0.07792872374561541,
+        "pooled_f1_macro": 0.685644871805463,
+        "pooled_f1_macro_ci95": [
+          0.6374917105593064,
+          0.7273216180283281
+        ],
+        "ci_blocks": 127
+      },
+      "decision_tree": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.8345893812612447,
+        "f1_macro_std": 0.05540508526716707,
+        "pooled_f1_macro": 0.8594029026237471,
+        "pooled_f1_macro_ci95": [
+          0.8058626926754784,
+          0.902857018552733
+        ],
+        "ci_blocks": 127
+      },
+      "random_forest": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.879792843972156,
+        "f1_macro_std": 0.06170356613571751,
+        "pooled_f1_macro": 0.9047764985724183,
+        "pooled_f1_macro_ci95": [
+          0.8684708592564949,
+          0.9339061635986414
+        ],
+        "ci_blocks": 127
+      },
+      "mlp_compact": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.8772193693978592,
+        "f1_macro_std": 0.0535259313758575,
+        "pooled_f1_macro": 0.8991515560287485,
+        "pooled_f1_macro_ci95": [
+          0.8610756772836747,
+          0.9303170522198243
+        ],
+        "ci_blocks": 127
+      },
+      "knn": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.8484465470825452,
+        "f1_macro_std": 0.04577132603207539,
+        "pooled_f1_macro": 0.8715467994731705,
+        "pooled_f1_macro_ci95": [
+          0.829809534740121,
+          0.9040047990639923
+        ],
+        "ci_blocks": 127
+      },
+      "adaboost": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.8575547447731848,
+        "f1_macro_std": 0.07576707853702987,
+        "pooled_f1_macro": 0.8830457829021969,
+        "pooled_f1_macro_ci95": [
+          0.842124361735241,
+          0.916624881713445
+        ],
+        "ci_blocks": 127
+      },
+      "logistic_regression_baseline": {
+        "valid_folds": 5,
+        "f1_macro_mean": 0.773982810958413,
+        "f1_macro_std": 0.03555608928327369,
+        "pooled_f1_macro": 0.7691912747545473,
+        "pooled_f1_macro_ci95": [
+          0.7171330279325334,
+          0.8128652805055603
+        ],
+        "ci_blocks": 127
+      }
+    }
+  },
+  "caveat": "Poucos participantes reais: o desvio entre rodadas e o IC por episódios medem a variação entre estas pessoas e episódios, não a de uma população.",
+  "generated_at_iso": "2026-12-03T19:07:41.075154+00:00",
+  "real_dataset_sha256": "7a3d39cb35988598dbf26c628b1f8aadc8559e95ca4f03a9010c84c6d23aeb23",
+  "synthetic_dataset_sha256": "38ad556df19ea33e45302984c9d817dee8d713fd1f186167c29d15a34235e6bb",
+  "exclusions": [
+    {
+      "participant_id": "p05",
+      "samples": 2314,
+      "reason": "Gravada com um objeto parado a ~31 cm, dentro da zona ativa (até 45 cm): o repouso dela é indistinguível de uma mão parada. Fora do protocolo (sensor livre até 80 cm); fica fora da coorte e é avaliada à parte como teste de estresse.",
+      "use": "stress_test"
+    },
+    {
+      "session_id": "session_p02_20261203T001426_401851",
+      "capture_segment": 6,
+      "samples": 142,
+      "reason": "Rotulado HOLD, mas a mão ficou fora do sensor (mediana 68 cm): a pessoa segurou no trecho seguinte."
+    },
+    {
+      "session_id": "session_p02_20261203T001426_401851",
+      "capture_segment": 7,
+      "samples": 143,
+      "reason": "Rotulado NEUTRAL, mas a mão ficou parada a ~14 cm: é o segurar que deveria estar no trecho 6."
+    },
+    {
+      "session_id": "session_p04_20261203T045729_089491",
+      "capture_segment": 16,
+      "samples": 29,
+      "reason": "Rotulado APPROACH, mas a mão saiu do cone na metade: 16 leituras de 46 a 37 cm e o resto no fundo (58-61 cm)."
+    },
+    {
+      "session_id": "session_p04_20261203T045729_089491",
+      "capture_segment": 18,
+      "samples": 28,
+      "reason": "Rotulado RETREAT, mas depois de 9 leituras a 7-9 cm o sensor só leu o fundo (58-59 cm): o afastamento não foi captado."
+    }
+  ],
+  "training_from": "data/experiments/real/20261203T185532_747c47b8/manifest.json"
+}

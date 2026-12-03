@@ -324,3 +324,46 @@ def test_committed_docx_is_the_one_generated_from_the_markdown(blocks):
     assert content(committed) == content(built), "O .docx está desatualizado: rode `python -m ml.report_document --pdf`."
     assert len(committed.inline_shapes) == len(built.inline_shapes)
     assert REPORT.with_suffix(".pdf").read_bytes()[:5] == b"%PDF-"
+
+
+def test_real_cohort_tables_carry_the_numbers_of_the_real_experiment(blocks, tables):
+    """Tabelas 6 e 7 (dados reais) conferidas contra o experimento real e o comparativo simulado × real × misto."""
+    real = json.loads((ROOT / "reports/figuras-am-real/tabelas.json").read_text(encoding="utf-8"))
+    manifest = json.loads((ROOT / "reports/experimento_real/manifest.json").read_text(encoding="utf-8"))
+    comparison = json.loads((ROOT / "reports/experimento_real/sim2real.json").read_text(encoding="utf-8"))
+    assert real["experiment_id"] == manifest["experiment_id"] and manifest["cohort"] == "real"
+    labels = {"balanced": "equilibrado", "underfitting": "subajuste", "overfitting": "sobreajuste"}
+
+    folds, holdout = real["cross_validation"]["group_kfold"]["models"], real["holdout"]
+    header, rows = tables[6]
+    assert {KEYS[row[0]] for row in rows} == set(folds) == set(holdout)
+    for row in rows:
+        key, test = KEYS[row[0]], holdout[KEYS[row[0]]]
+        low, high = test["f1_macro_ci95"]
+        assert row[1:] == [number(folds[key]["train_f1_macro_mean"], 3),
+                           f"{number(folds[key]['f1_macro_mean'], 3)} ± {number(folds[key]['f1_macro_std'], 3)}",
+                           labels[folds[key]["fit_diagnosis"]], number(test["f1_macro"], 3), f"{number(low, 3)}–{number(high, 3)}",
+                           number(100 * test["far_neutral"], 1) + "%", number(test["memory_flash_bytes"] / 1000, 1) + " kB"], row[0]
+
+    header, rows = tables[7]
+    summary = comparison["summary"]
+    assert {KEYS[row[0]] for row in rows} == set(summary["real"])
+    for row in rows:
+        key = KEYS[row[0]]
+        assert row[1:] == [f"{number(summary[r][key]['f1_macro_mean'], 3)} ± {number(summary[r][key]['f1_macro_std'], 3)}"
+                           for r in ("simulado", "real", "misto")], row[0]
+
+    body = " ".join(rd.plain(b["text"]) for b in blocks if b["kind"] == "paragraph")
+    assert manifest["experiment_id"] in body and manifest["environment"]["git_head"][:7] in body
+    assert manifest["dataset_sha256"][:8] in body and manifest["environment"]["git_dirty"] is False
+    assert f"{manifest['samples']:,}".replace(",", ".") + " leituras" in body
+    assert f"{manifest['windows']:,}".replace(",", ".") + " janelas" in body
+    assert manifest["selected_model"] == "mlp_compact" and manifest["export"]["cpp_parity"]["passed"]
+    difference = real["selected_vs_baseline_test_diff"]
+    low, high = difference["ci95"]
+    assert f"+{number(difference['point'], 3)}, com IC de {number(low, 3)} a {number(high, 3)} em {difference['ci_n_blocks']} blocos" in body
+    assert f"p = {number(manifest['model_comparison']['friedman']['p_value'], 3)}" in body
+    stress = manifest["stress_test"]["models"]
+    assert all(m["false_activation_rate_neutral"] == 1.0 for m in stress.values())
+    f1 = [m["f1_macro"] for m in stress.values()]
+    assert f"entre {number(min(f1), 2)} e {number(max(f1), 2)}" in body
