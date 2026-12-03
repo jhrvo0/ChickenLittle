@@ -148,3 +148,34 @@ def test_pass_without_exit_gesture_advances_when_hand_leaves_the_zone(tmp_path):
     assert dispatched(engine) == []
     ts = frames(engine, clock, None, 30, ts)          # saiu pela lateral, sem afastar
     assert dispatched(engine) == [("APPROACH", "slides.next")]
+
+
+def test_after_hold_a_gesture_counts_if_the_hand_stays_in_front(tmp_path):
+    """Depois de voltar, não precisa tirar a mão: aproximar e ficar na frente do sensor passa."""
+    engine, clock = make(tmp_path)
+    ts = frames(engine, clock, 20.0, 5300 // 70, 0)
+    assert dispatched(engine) == [("LONG_HOLD", "slides.prev")]
+    gesture(engine, "APPROACH", ts)
+    assert engine.events[-1]["status"] == "deferred"
+    ts = frames(engine, clock, 15.0, 1100 // 70, ts)         # mão continua na zona
+    assert dispatched(engine) == [("LONG_HOLD", "slides.prev"), ("APPROACH", "slides.next")]
+
+
+def test_after_hold_pulling_the_hand_away_is_ignored(tmp_path):
+    engine, clock = make(tmp_path)
+    ts = frames(engine, clock, 20.0, 5300 // 70, 0)
+    gesture(engine, "RETREAT", ts)                           # começou a tirar a mão
+    ts = frames(engine, clock, 35.0, 3, ts)
+    ts = frames(engine, clock, 120.0, 10, ts)                # saiu da zona
+    assert dispatched(engine) == [("LONG_HOLD", "slides.prev")]
+    assert any(e["reason"] == "exit_after_long_hold" for e in engine.events)
+
+
+def test_after_hold_a_single_false_echo_does_not_cancel_the_gesture(tmp_path):
+    engine, clock = make(tmp_path)
+    ts = frames(engine, clock, 20.0, 5300 // 70, 0)
+    gesture(engine, "APPROACH", ts)
+    ts = frames(engine, clock, 15.0, 4, ts)
+    ts = frames(engine, clock, 201.0, 1, ts)                 # eco falso isolado
+    ts = frames(engine, clock, 15.0, 1000 // 70, ts)
+    assert dispatched(engine)[-1] == ("APPROACH", "slides.next")
