@@ -75,6 +75,8 @@ def validate_session_records(
 
     dts: list[int] = []
     invalid_count = 0
+    gesture_samples = gesture_invalid = 0
+    gesture_segments: dict[int, list[int]] = {}   # trecho de gesto -> [amostras, sem eco]
     unknown_labels: set[str] = set()
 
     for idx, rec in enumerate(records):
@@ -84,7 +86,14 @@ def validate_session_records(
         if not (0.0 <= rec.pot_norm <= 1.0):
             errors.append(f"Amostra {idx}: pot_norm fora de [0, 1] ({rec.pot_norm}).")
 
-        if not rec.valid_ultrasonic or rec.distance_cm is None:
+        invalid = not rec.valid_ultrasonic or rec.distance_cm is None
+        if rec.capture_segment is not None and rec.label != "NEUTRAL":
+            gesture_samples += 1
+            gesture_invalid += int(invalid)
+            counts = gesture_segments.setdefault(rec.capture_segment, [0, 0])
+            counts[0] += 1
+            counts[1] += int(invalid)
+        if invalid:
             invalid_count += 1
         elif not (2.0 <= rec.distance_cm <= 400.0):
             warnings.append(
@@ -94,7 +103,8 @@ def validate_session_records(
         if idx > 0:
             prev = records[idx - 1]
             dt = rec.ts_ms - prev.ts_ms
-            dts.append(dt)
+            if rec.capture_segment == prev.capture_segment:
+                dts.append(dt)
             if dt <= 0:
                 errors.append(
                     f"Violação de ordenação temporal estrita entre índices {idx - 1} e {idx}: "
@@ -109,7 +119,16 @@ def validate_session_records(
         errors.append(f"Rótulos desconhecidos encontrados: {sorted(unknown_labels)}")
 
     inv_ratio = invalid_count / n
-    if inv_ratio > max_invalid_ratio:
+    if gesture_samples:
+        # Por trecho: o segurar (10 s) tem muito mais amostras que aproximar e afastar (2 s) e, somado,
+        # esconderia um trecho curto sem nenhuma leitura útil.
+        bad = {seg: c[1] / c[0] for seg, c in sorted(gesture_segments.items()) if c[1] / c[0] > max_invalid_ratio}
+        if bad:
+            detail = ", ".join(f"trecho {seg}: {ratio:.0%}" for seg, ratio in bad.items())
+            errors.append(f"Leituras sem eco acima do limite ({max_invalid_ratio:.0%}) em trechos de gesto ({detail}).")
+        elif inv_ratio > 0.20:
+            warnings.append(f"Leituras sem eco na sessão: {inv_ratio:.1%}, incluindo o repouso.")
+    elif inv_ratio > max_invalid_ratio:
         # Nota: se a sessão for puramente NEUTRAL sem obstáculos, timeouts podem ser altos;
         # porém acima do limiar configurado alertamos/reprovamos conforme contexto.
         only_neutral = {r.label for r in records} == {"NEUTRAL"}

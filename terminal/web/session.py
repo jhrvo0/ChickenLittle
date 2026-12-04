@@ -262,7 +262,7 @@ class MotionPetSession:
             elif cmd == "record_start":
                 if not self._live_locked():
                     raise ValueError("Conecte a ESP32 e aguarde as leituras antes de gravar.")
-                engine.recorder.start(payload.get("participant"), self._origin, repeats=payload.get("repeats", 3))
+                engine.recorder.start(payload.get("participant"), self._origin, repeats=payload.get("repeats", 3), timed=True)
             elif cmd == "sensor_period":
                 # Período de amostragem do HC-SR04 (comando de bancada `PERIOD n` do firmware).
                 # Abaixo de 50 ms o eco residual de uma leitura pode cair na seguinte.

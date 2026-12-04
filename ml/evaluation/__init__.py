@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from ml.evaluation.metrics import (
+    bootstrap_f1_ci,
+    bootstrap_f1_difference_ci,
+    contiguous_label_blocks,
     estimate_esp32_memory,
     evaluate_classification_metrics,
     evaluate_event_level,
@@ -19,6 +22,9 @@ from ml.evaluation.stabilizer import EventStabilizer, StabilizerDecision
 __all__ = [
     "EventStabilizer",
     "StabilizerDecision",
+    "bootstrap_f1_ci",
+    "bootstrap_f1_difference_ci",
+    "contiguous_label_blocks",
     "estimate_esp32_memory",
     "evaluate_classification_metrics",
     "evaluate_event_level",

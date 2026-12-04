@@ -1,0 +1,165 @@
+{
+  "origem": "treinos do DAG motionlab_experiment na stack Docker subida do zero (commit b3cacfb)",
+  "treinos": [
+    {
+      "experiment_id": "20261201T232044_1d9cae8e",
+      "generated_at_iso": "2026-12-01T23:20:44.388280+00:00",
+      "cohort": "demo",
+      "dataset_sha256": "19c9affd1530d8f780f7cde5de236dd5297a539983fb3a0a7b86d716821d0484",
+      "samples": 5191,
+      "windows": 2315,
+      "search_method": "grid",
+      "search_profile": "compact",
+      "combinations": {
+        "logistic_regression_baseline": 3,
+        "decision_tree": 6,
+        "random_forest": 18,
+        "mlp_compact": 4,
+        "knn": 6,
+        "adaboost": 12
+      },
+      "combinations_total": 49,
+      "best_params": {
+        "logistic_regression_baseline": {
+          "lr_c": 100.0
+        },
+        "decision_tree": {
+          "dt_max_depth": 16,
+          "dt_min_samples_leaf": 1
+        },
+        "random_forest": {
+          "rf_n_estimators": 100,
+          "rf_max_depth": null,
+          "rf_min_samples_leaf": 1
+        },
+        "mlp_compact": {
+          "mlp_hidden_layers": [
+            32,
+            16
+          ],
+          "mlp_alpha": 0.001
+        },
+        "knn": {
+          "knn_n_neighbors": 1,
+          "knn_weights": "uniform"
+        },
+        "adaboost": {
+          "ada_n_estimators": 200,
+          "ada_learning_rate": 1.0,
+          "ada_base_depth": 3
+        }
+      },
+      "boundary_hits_expandable": {
+        "logistic_regression_baseline": [],
+        "decision_tree": [],
+        "random_forest": [
+          "rf_n_estimators"
+        ],
+        "mlp_compact": [
+          "mlp_hidden_layers",
+          "mlp_alpha"
+        ],
+        "knn": [],
+        "adaboost": [
+          "ada_n_estimators",
+          "ada_base_depth"
+        ]
+      },
+      "selected_model": "mlp_compact",
+      "selected_test_f1_macro": 0.9773,
+      "selected_test_f1_macro_ci95": [
+        0.9533,
+        0.995
+      ],
+      "fit_diagnosis": {
+        "rule_baseline": "underfitting",
+        "decision_tree": "balanced",
+        "random_forest": "balanced",
+        "mlp_compact": "balanced",
+        "knn": "balanced",
+        "adaboost": "balanced",
+        "logistic_regression_baseline": "balanced"
+      }
+    },
+    {
+      "experiment_id": "20261201T233016_15cf686b",
+      "generated_at_iso": "2026-12-01T23:30:16.923611+00:00",
+      "cohort": "demo",
+      "dataset_sha256": "3bb6ffddf0d972766aa16b54e1e7e9930f49e260eb5b5f26623bec70df904fd7",
+      "samples": 5368,
+      "windows": 2396,
+      "search_method": "grid",
+      "search_profile": "compact",
+      "combinations": {
+        "logistic_regression_baseline": 3,
+        "decision_tree": 6,
+        "random_forest": 18,
+        "mlp_compact": 4,
+        "knn": 6,
+        "adaboost": 12
+      },
+      "combinations_total": 49,
+      "best_params": {
+        "logistic_regression_baseline": {
+          "lr_c": 100.0
+        },
+        "decision_tree": {
+          "dt_max_depth": 16,
+          "dt_min_samples_leaf": 1
+        },
+        "random_forest": {
+          "rf_n_estimators": 25,
+          "rf_max_depth": 12,
+          "rf_min_samples_leaf": 1
+        },
+        "mlp_compact": {
+          "mlp_hidden_layers": [
+            32,
+            16
+          ],
+          "mlp_alpha": 0.001
+        },
+        "knn": {
+          "knn_n_neighbors": 3,
+          "knn_weights": "distance"
+        },
+        "adaboost": {
+          "ada_n_estimators": 200,
+          "ada_learning_rate": 1.0,
+          "ada_base_depth": 3
+        }
+      },
+      "boundary_hits_expandable": {
+        "logistic_regression_baseline": [],
+        "decision_tree": [],
+        "random_forest": [
+          "rf_n_estimators"
+        ],
+        "mlp_compact": [
+          "mlp_hidden_layers",
+          "mlp_alpha"
+        ],
+        "knn": [],
+        "adaboost": [
+          "ada_n_estimators",
+          "ada_base_depth"
+        ]
+      },
+      "selected_model": "mlp_compact",
+      "selected_test_f1_macro": 0.9806,
+      "selected_test_f1_macro_ci95": [
+        0.9584,
+        0.9954
+      ],
+      "fit_diagnosis": {
+        "rule_baseline": "underfitting",
+        "decision_tree": "balanced",
+        "random_forest": "balanced",
+        "mlp_compact": "balanced",
+        "knn": "balanced",
+        "adaboost": "balanced",
+        "logistic_regression_baseline": "balanced"
+      }
+    }
+  ]
+}

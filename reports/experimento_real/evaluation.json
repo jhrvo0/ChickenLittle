@@ -1,0 +1,679 @@
+{
+  "generated_at_iso": "2026-12-03T19:06:00.726700+00:00",
+  "experimental_status": "EVALUATED_ON_REAL_DATA",
+  "is_synthetic": false,
+  "synthetic_disclaimer": "",
+  "dataset_summary": {
+    "total_test_windows": 1420,
+    "test_participants_count": 1,
+    "test_participants": [
+      "p06"
+    ],
+    "test_sessions_count": 2,
+    "test_sessions": [
+      "session_p06_20261203T051908_316868",
+      "session_p06_20261203T052345_986619"
+    ],
+    "split_strategy": "by_participant",
+    "warnings": []
+  },
+  "recommended_model": "mlp_compact",
+  "recommendation_reason": "O modelo 'mlp_compact' foi selecionado pelas métricas de validação e estimativas de memória. O teste não determina a escolha. Custos embarcados são estimados; latência é medida no notebook. Generalização física e custo na ESP32 precisam de validação independente.",
+  "selected_vs_baseline_test_diff": {
+    "selected_model": "mlp_compact",
+    "baseline_model": "logistic_regression_baseline",
+    "metric": "test_f1_macro",
+    "difference": "selected_minus_baseline",
+    "status": "evaluated",
+    "point": 0.1003,
+    "mean": 0.1,
+    "ci95": [
+      0.0265,
+      0.1684
+    ],
+    "ci_method": "paired_block_bootstrap_percentile",
+    "ci_block": "contiguous_same_label_segment_within_session",
+    "n_resamples": 2000,
+    "ci_n_blocks": 26,
+    "ci_seed": 42,
+    "caveat": "Descritivo: o teste não participa da escolha do modelo. Com 1 participante(s) no teste, o intervalo mede a variação entre episódios desses participantes e não a variação entre pessoas; é otimista."
+  },
+  "models": {
+    "rule_baseline": {
+      "model_name": "rule_baseline",
+      "val_f1_macro": 0.7691,
+      "test_f1_macro": 0.7445,
+      "test_f1_macro_ci95": [
+        0.596,
+        0.8394
+      ],
+      "ci_method": "block_bootstrap_percentile",
+      "ci_block": "contiguous_same_label_segment_within_session",
+      "n_resamples": 2000,
+      "ci_n_blocks": 26,
+      "ci_seed": 42,
+      "ci_status": "evaluated",
+      "accuracy": 0.9542,
+      "false_activation_rate_neutral": 0.0,
+      "neutral_support": 1072,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.0044,
+      "latency_p95_ms": 0.0052,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 387,
+        "estimated_esp32_flash_bytes": 512,
+        "estimated_esp32_sram_bytes": 64
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9684,
+          "recall": 1.0,
+          "f1": 0.9839,
+          "support": 1072
+        },
+        "APPROACH": {
+          "precision": 0.7333,
+          "recall": 0.275,
+          "f1": 0.4,
+          "support": 40
+        },
+        "RETREAT": {
+          "precision": 0.7931,
+          "recall": 0.575,
+          "f1": 0.6667,
+          "support": 40
+        },
+        "HOLD": {
+          "precision": 0.9257,
+          "recall": 0.9291,
+          "f1": 0.9274,
+          "support": 268
+        }
+      },
+      "confusion_matrix": [
+        [
+          1072,
+          0,
+          0,
+          0
+        ],
+        [
+          18,
+          11,
+          1,
+          10
+        ],
+        [
+          7,
+          0,
+          23,
+          10
+        ],
+        [
+          10,
+          4,
+          5,
+          249
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 12,
+        "matched_episodes": 11,
+        "duplicate_activations": 23,
+        "false_activations": 6,
+        "rejected_windows": 1380,
+        "event_precision": 0.275,
+        "event_recall": 0.9167,
+        "event_f1": 0.4231
+      }
+    },
+    "decision_tree": {
+      "model_name": "decision_tree",
+      "val_f1_macro": 0.6956,
+      "test_f1_macro": 0.7523,
+      "test_f1_macro_ci95": [
+        0.5766,
+        0.9111
+      ],
+      "ci_method": "block_bootstrap_percentile",
+      "ci_block": "contiguous_same_label_segment_within_session",
+      "n_resamples": 2000,
+      "ci_n_blocks": 26,
+      "ci_seed": 42,
+      "ci_status": "evaluated",
+      "accuracy": 0.8775,
+      "false_activation_rate_neutral": 0.0951,
+      "neutral_support": 1072,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.0432,
+      "latency_p95_ms": 0.0462,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 4313,
+        "estimated_esp32_flash_bytes": 744,
+        "estimated_esp32_sram_bytes": 128
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 1.0,
+          "recall": 0.9049,
+          "f1": 0.95,
+          "support": 1072
+        },
+        "APPROACH": {
+          "precision": 0.3895,
+          "recall": 0.925,
+          "f1": 0.5481,
+          "support": 40
+        },
+        "RETREAT": {
+          "precision": 0.6842,
+          "recall": 0.975,
+          "f1": 0.8041,
+          "support": 40
+        },
+        "HOLD": {
+          "precision": 0.6711,
+          "recall": 0.7463,
+          "f1": 0.7067,
+          "support": 268
+        }
+      },
+      "confusion_matrix": [
+        [
+          970,
+          6,
+          0,
+          96
+        ],
+        [
+          0,
+          37,
+          2,
+          1
+        ],
+        [
+          0,
+          0,
+          39,
+          1
+        ],
+        [
+          0,
+          52,
+          16,
+          200
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 12,
+        "matched_episodes": 12,
+        "duplicate_activations": 17,
+        "false_activations": 22,
+        "rejected_windows": 1369,
+        "event_precision": 0.2353,
+        "event_recall": 1.0,
+        "event_f1": 0.381
+      }
+    },
+    "random_forest": {
+      "model_name": "random_forest",
+      "val_f1_macro": 0.7509,
+      "test_f1_macro": 0.8782,
+      "test_f1_macro_ci95": [
+        0.6934,
+        0.9522
+      ],
+      "ci_method": "block_bootstrap_percentile",
+      "ci_block": "contiguous_same_label_segment_within_session",
+      "n_resamples": 2000,
+      "ci_n_blocks": 26,
+      "ci_seed": 42,
+      "ci_status": "evaluated",
+      "accuracy": 0.9535,
+      "false_activation_rate_neutral": 0.0354,
+      "neutral_support": 1072,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.7066,
+      "latency_p95_ms": 0.7558,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 429065,
+        "estimated_esp32_flash_bytes": 92776,
+        "estimated_esp32_sram_bytes": 256
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9961,
+          "recall": 0.9646,
+          "f1": 0.9801,
+          "support": 1072
+        },
+        "APPROACH": {
+          "precision": 0.6981,
+          "recall": 0.925,
+          "f1": 0.7957,
+          "support": 40
+        },
+        "RETREAT": {
+          "precision": 0.7708,
+          "recall": 0.925,
+          "f1": 0.8409,
+          "support": 40
+        },
+        "HOLD": {
+          "precision": 0.8754,
+          "recall": 0.9179,
+          "f1": 0.8962,
+          "support": 268
+        }
+      },
+      "confusion_matrix": [
+        [
+          1034,
+          3,
+          3,
+          32
+        ],
+        [
+          1,
+          37,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          37,
+          3
+        ],
+        [
+          3,
+          13,
+          6,
+          246
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 12,
+        "matched_episodes": 12,
+        "duplicate_activations": 22,
+        "false_activations": 9,
+        "rejected_windows": 1377,
+        "event_precision": 0.2791,
+        "event_recall": 1.0,
+        "event_f1": 0.4364
+      }
+    },
+    "mlp_compact": {
+      "model_name": "mlp_compact",
+      "val_f1_macro": 0.782,
+      "test_f1_macro": 0.8409,
+      "test_f1_macro_ci95": [
+        0.6529,
+        0.9555
+      ],
+      "ci_method": "block_bootstrap_percentile",
+      "ci_block": "contiguous_same_label_segment_within_session",
+      "n_resamples": 2000,
+      "ci_n_blocks": 26,
+      "ci_seed": 42,
+      "ci_status": "evaluated",
+      "accuracy": 0.9141,
+      "false_activation_rate_neutral": 0.0951,
+      "neutral_support": 1072,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.1776,
+      "latency_p95_ms": 0.1857,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 45833,
+        "estimated_esp32_flash_bytes": 4008,
+        "estimated_esp32_sram_bytes": 384
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.999,
+          "recall": 0.9049,
+          "f1": 0.9496,
+          "support": 1072
+        },
+        "APPROACH": {
+          "precision": 0.6038,
+          "recall": 0.8,
+          "f1": 0.6882,
+          "support": 40
+        },
+        "RETREAT": {
+          "precision": 0.8605,
+          "recall": 0.925,
+          "f1": 0.8916,
+          "support": 40
+        },
+        "HOLD": {
+          "precision": 0.7337,
+          "recall": 0.9664,
+          "f1": 0.8341,
+          "support": 268
+        }
+      },
+      "confusion_matrix": [
+        [
+          970,
+          19,
+          0,
+          83
+        ],
+        [
+          0,
+          32,
+          0,
+          8
+        ],
+        [
+          0,
+          0,
+          37,
+          3
+        ],
+        [
+          1,
+          2,
+          6,
+          259
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 12,
+        "matched_episodes": 12,
+        "duplicate_activations": 23,
+        "false_activations": 19,
+        "rejected_windows": 1366,
+        "event_precision": 0.2222,
+        "event_recall": 1.0,
+        "event_f1": 0.3636
+      }
+    },
+    "knn": {
+      "model_name": "knn",
+      "val_f1_macro": 0.7502,
+      "test_f1_macro": 0.8422,
+      "test_f1_macro_ci95": [
+        0.6663,
+        0.9344
+      ],
+      "ci_method": "block_bootstrap_percentile",
+      "ci_block": "contiguous_same_label_segment_within_session",
+      "n_resamples": 2000,
+      "ci_n_blocks": 26,
+      "ci_seed": 42,
+      "ci_status": "evaluated",
+      "accuracy": 0.907,
+      "false_activation_rate_neutral": 0.0951,
+      "neutral_support": 1072,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.5336,
+      "latency_p95_ms": 0.6585,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 1184400,
+        "estimated_esp32_flash_bytes": 264733,
+        "estimated_esp32_sram_bytes": 136
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.9928,
+          "recall": 0.9049,
+          "f1": 0.9468,
+          "support": 1072
+        },
+        "APPROACH": {
+          "precision": 0.7949,
+          "recall": 0.775,
+          "f1": 0.7848,
+          "support": 40
+        },
+        "RETREAT": {
+          "precision": 0.7451,
+          "recall": 0.95,
+          "f1": 0.8352,
+          "support": 40
+        },
+        "HOLD": {
+          "precision": 0.7054,
+          "recall": 0.9291,
+          "f1": 0.8019,
+          "support": 268
+        }
+      },
+      "confusion_matrix": [
+        [
+          970,
+          2,
+          3,
+          97
+        ],
+        [
+          2,
+          31,
+          2,
+          5
+        ],
+        [
+          0,
+          0,
+          38,
+          2
+        ],
+        [
+          5,
+          6,
+          8,
+          249
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 12,
+        "matched_episodes": 12,
+        "duplicate_activations": 22,
+        "false_activations": 18,
+        "rejected_windows": 1368,
+        "event_precision": 0.2308,
+        "event_recall": 1.0,
+        "event_f1": 0.375
+      }
+    },
+    "adaboost": {
+      "model_name": "adaboost",
+      "val_f1_macro": 0.768,
+      "test_f1_macro": 0.8707,
+      "test_f1_macro_ci95": [
+        0.6924,
+        0.9621
+      ],
+      "ci_method": "block_bootstrap_percentile",
+      "ci_block": "contiguous_same_label_segment_within_session",
+      "n_resamples": 2000,
+      "ci_n_blocks": 26,
+      "ci_seed": 42,
+      "ci_status": "evaluated",
+      "accuracy": 0.9254,
+      "false_activation_rate_neutral": 0.0793,
+      "neutral_support": 1072,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 4.9389,
+      "latency_p95_ms": 5.5383,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 806100,
+        "estimated_esp32_flash_bytes": 190624,
+        "estimated_esp32_sram_bytes": 256
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.999,
+          "recall": 0.9207,
+          "f1": 0.9583,
+          "support": 1072
+        },
+        "APPROACH": {
+          "precision": 0.7872,
+          "recall": 0.925,
+          "f1": 0.8506,
+          "support": 40
+        },
+        "RETREAT": {
+          "precision": 0.7826,
+          "recall": 0.9,
+          "f1": 0.8372,
+          "support": 40
+        },
+        "HOLD": {
+          "precision": 0.7493,
+          "recall": 0.9478,
+          "f1": 0.8369,
+          "support": 268
+        }
+      },
+      "confusion_matrix": [
+        [
+          987,
+          5,
+          0,
+          80
+        ],
+        [
+          0,
+          37,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          36,
+          3
+        ],
+        [
+          1,
+          4,
+          9,
+          254
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 12,
+        "matched_episodes": 0,
+        "duplicate_activations": 0,
+        "false_activations": 0,
+        "rejected_windows": 1420,
+        "event_precision": 0.0,
+        "event_recall": 0.0,
+        "event_f1": 0.0
+      }
+    },
+    "logistic_regression_baseline": {
+      "model_name": "logistic_regression_baseline",
+      "val_f1_macro": 0.7336,
+      "test_f1_macro": 0.7406,
+      "test_f1_macro_ci95": [
+        0.5874,
+        0.8491
+      ],
+      "ci_method": "block_bootstrap_percentile",
+      "ci_block": "contiguous_same_label_segment_within_session",
+      "n_resamples": 2000,
+      "ci_n_blocks": 26,
+      "ci_seed": 42,
+      "ci_status": "evaluated",
+      "accuracy": 0.8972,
+      "false_activation_rate_neutral": 0.0951,
+      "neutral_support": 1072,
+      "false_activation_rate_neutral_status": "evaluated",
+      "latency_mean_ms": 0.1388,
+      "latency_p95_ms": 0.1662,
+      "latency_scope": "notebook_python",
+      "memory": {
+        "serialized_bytes": 1977,
+        "estimated_esp32_flash_bytes": 280,
+        "estimated_esp32_sram_bytes": 80
+      },
+      "memory_scope": "estimated_esp32",
+      "per_class": {
+        "NEUTRAL": {
+          "precision": 0.999,
+          "recall": 0.9049,
+          "f1": 0.9496,
+          "support": 1072
+        },
+        "APPROACH": {
+          "precision": 0.5,
+          "recall": 0.725,
+          "f1": 0.5918,
+          "support": 40
+        },
+        "RETREAT": {
+          "precision": 0.6571,
+          "recall": 0.575,
+          "f1": 0.6133,
+          "support": 40
+        },
+        "HOLD": {
+          "precision": 0.7079,
+          "recall": 0.9403,
+          "f1": 0.8077,
+          "support": 268
+        }
+      },
+      "confusion_matrix": [
+        [
+          970,
+          6,
+          0,
+          96
+        ],
+        [
+          1,
+          29,
+          4,
+          6
+        ],
+        [
+          0,
+          15,
+          23,
+          2
+        ],
+        [
+          0,
+          8,
+          8,
+          252
+        ]
+      ],
+      "event_level": {
+        "true_episodes": 12,
+        "matched_episodes": 10,
+        "duplicate_activations": 23,
+        "false_activations": 18,
+        "rejected_windows": 1369,
+        "event_precision": 0.1961,
+        "event_recall": 0.8333,
+        "event_f1": 0.3175
+      }
+    }
+  },
+  "schema_version": 1,
+  "cohort": "real",
+  "dataset_sha256": "7a3d39cb35988598dbf26c628b1f8aadc8559e95ca4f03a9010c84c6d23aeb23",
+  "experiment_id": "20261203T185532_747c47b8",
+  "evaluation_scope": "grouped_holdout",
+  "physical_validation": "pending"
+}

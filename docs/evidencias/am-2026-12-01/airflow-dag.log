@@ -1,0 +1,25 @@
+2026-12-01T23:20:23.914696Z [info     ] [DAG TEST] starting task_id=configuration map_index=-1
+2026-12-01T23:20:26.066458Z [info     ] [DAG TEST] end task task_id=configuration map_index=-1
+2026-12-01T23:20:26.078863Z [info     ] [DAG TEST] starting task_id=ingest map_index=-1
+2026-12-01T23:20:32.802373Z [info     ] [DAG TEST] end task task_id=ingest map_index=-1
+2026-12-01T23:20:32.817843Z [info     ] [DAG TEST] starting task_id=prepare map_index=-1
+2026-12-01T23:20:37.257939Z [info     ] [DAG TEST] end task task_id=prepare map_index=-1
+2026-12-01T23:20:37.273468Z [info     ] [DAG TEST] starting task_id=new_data map_index=-1
+2026-12-01T23:20:39.121667Z [info     ] [DAG TEST] end task task_id=new_data map_index=-1
+2026-12-01T23:20:39.138975Z [info     ] [DAG TEST] starting task_id=train map_index=-1
+2026-12-01T23:24:45.651669Z [info     ] [DAG TEST] end task task_id=train map_index=-1
+2026-12-01T23:24:45.662622Z [info     ] [DAG TEST] starting task_id=publish map_index=-1
+2026-12-01T23:24:48.840953Z [info     ] [DAG TEST] end task task_id=publish map_index=-1
+2026-12-01T23:24:48.843634Z [info     ] DagRun Finished: dag_id=motionlab_experiment, logical_date=2026-12-01 23:20:23.501343+00:00, run_id=manual__2026-12-01T23:20:23.848807+00:00, run_start_date=2026-12-01 23:20:23.501343+00:00, run_end_date=2026-12-01 23:24:48.843574+00:00, run_duration=265.342231, state=success, run_type=manual
+2026-12-01T23:25:11.856668Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=configuration, run_id=scheduled__2026-12-01T23:15:00+00:00, map_index=-1, run_start_date=2026-12-01 23:25:06.659140+00:00, run_end_date=2026-12-01 23:25:11.222811+00:00, run_duration=4.563671, state=success
+2026-12-01T23:25:15.051273Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=ingest, run_id=scheduled__2026-12-01T23:15:00+00:00, map_index=-1, run_start_date=2026-12-01 23:25:11.840477+00:00, run_end_date=2026-12-01 23:25:14.309400+00:00, run_duration=2.468923, state=success
+2026-12-01T23:25:18.732402Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=prepare, run_id=scheduled__2026-12-01T23:15:00+00:00, map_index=-1, run_start_date=2026-12-01 23:25:15.050266+00:00, run_end_date=2026-12-01 23:25:17.749879+00:00, run_duration=2.699613, state=success
+2026-12-01T23:25:19.808913Z [info     ] DagRun Finished: dag_id=motionlab_experiment, logical_date=2026-12-01 23:15:00+00:00, run_id=scheduled__2026-12-01T23:15:00+00:00, run_start_date=2026-12-01 23:25:05.944421+00:00, run_end_date=2026-12-01 23:25:19.808816+00:00, run_duration=13.864395, state=success, run_type=scheduled
+2026-12-01T23:25:19.840918Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=new_data, run_id=scheduled__2026-12-01T23:15:00+00:00, map_index=-1, run_start_date=2026-12-01 23:25:18.730593+00:00, run_end_date=2026-12-01 23:25:18.834616+00:00, run_duration=0.104023, state=success
+2026-12-01T23:30:03.553718Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=configuration, run_id=scheduled__2026-12-01T23:30:00+00:00, map_index=-1, run_start_date=2026-12-01 23:30:00.346414+00:00, run_end_date=2026-12-01 23:30:03.484554+00:00, run_duration=3.13814, state=success
+2026-12-01T23:30:08.272712Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=ingest, run_id=scheduled__2026-12-01T23:30:00+00:00, map_index=-1, run_start_date=2026-12-01 23:30:04.623267+00:00, run_end_date=2026-12-01 23:30:08.151746+00:00, run_duration=3.528479, state=success
+2026-12-01T23:30:12.943946Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=prepare, run_id=scheduled__2026-12-01T23:30:00+00:00, map_index=-1, run_start_date=2026-12-01 23:30:08.270362+00:00, run_end_date=2026-12-01 23:30:11.806191+00:00, run_duration=3.535829, state=success
+2026-12-01T23:30:13.019138Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=new_data, run_id=scheduled__2026-12-01T23:30:00+00:00, map_index=-1, run_start_date=2026-12-01 23:30:12.595925+00:00, run_end_date=2026-12-01 23:30:12.864645+00:00, run_duration=0.26872, state=success
+2026-12-01T23:34:57.178000Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=train, run_id=scheduled__2026-12-01T23:30:00+00:00, map_index=-1, run_start_date=2026-12-01 23:30:13.019199+00:00, run_end_date=2026-12-01 23:34:57.008268+00:00, run_duration=283.989069, state=success
+2026-12-01T23:34:59.831561Z [info     ] DagRun Finished: dag_id=motionlab_experiment, logical_date=2026-12-01 23:30:00+00:00, run_id=scheduled__2026-12-01T23:30:00+00:00, run_start_date=2026-12-01 23:30:00.209236+00:00, run_end_date=2026-12-01 23:34:59.831395+00:00, run_duration=299.622159, state=success, run_type=scheduled
+2026-12-01T23:34:59.857170Z [info     ] TaskInstance Finished: dag_id=motionlab_experiment, task_id=publish, run_id=scheduled__2026-12-01T23:30:00+00:00, map_index=-1, run_start_date=2026-12-01 23:34:57.177407+00:00, run_end_date=2026-12-01 23:34:59.295810+00:00, run_duration=2.118403, state=success

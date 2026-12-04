@@ -1,0 +1,9 @@
+# Kernel e executor do Jupyter para os notebooks em notebooks/.
+# Instalar junto com requirements.txt e requirements-mlops.lock:
+#   pip install -r requirements.txt -r requirements-mlops.lock -r requirements-notebook.txt
+# Executar um notebook do início ao fim, gravando as saídas:
+#   jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda_bootstrap.ipynb
+ipykernel==7.4.0
+nbconvert==7.17.2
+# Relatório no formato SBC: monta o .docx a partir do Markdown e do template (python -m ml.report_document --pdf).
+python-docx==1.2.0

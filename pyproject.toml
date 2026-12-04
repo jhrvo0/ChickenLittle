@@ -36,6 +36,9 @@ mlops = [
     "sqlalchemy>=2,<3",
     "alembic>=1.13,<2",
     "paho-mqtt==2.1.0",
+    # Driver do PostgreSQL: banco de dados da stack Docker (telemetria, sessões, Airflow e MLflow).
+    # Só é usado dentro dos containers e nos testes opcionais com banco; não há wheel para Windows ARM64.
+    "psycopg2-binary>=2.9,<3; sys_platform != 'win32' or platform_machine != 'ARM64'",
     # Wheels ARM64: versões >=49 exigem compilação no ambiente Windows atual.
     "cryptography==46.0.3; sys_platform == 'win32' and platform_machine == 'ARM64'",
 ]

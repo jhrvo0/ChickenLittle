@@ -20,6 +20,7 @@ LIMITS = {
     "near_cm": (2.0, 30.0),
     "far_cm": (15.0, 120.0),
     "ir_hold_ms": (500, 3000),
+    "long_hold_ms": (3000, 30000),
 }
 
 DEFAULT_PROFILES = [
@@ -35,10 +36,14 @@ DEFAULT_PROFILES = [
     # perfil padrão só usa o IR (comando discreto deliberado) e deixa os gestos sem ação.
     {"id": "music", "name": "Música", "context": "music", "builtin": True, "bindings": {
         "IR_TAP": "music.toggle_record", "IR_HOLD": "music.next_timbre"}},
+    # Slides: aproximar OU afastar passa; manter a mão parada na zona (long_hold_ms, 5 s) volta
+    # exatamente 1 slide a partir do atual. O afastamento ao tirar a mão depois disso é ignorado.
     {"id": "deck", "name": "Deck integrado", "context": "slides", "builtin": True, "bindings": {
-        "APPROACH": "slides.next", "RETREAT": "slides.prev", "IR_TAP": "slides.next", "IR_HOLD": "slides.blank"}},
+        "APPROACH": "slides.next", "RETREAT": "slides.next", "LONG_HOLD": "slides.prev",
+        "IR_TAP": "slides.next", "IR_HOLD": "slides.blank"}},
     {"id": "deck-external", "name": "Apresentação externa", "context": "slides", "builtin": True, "bindings": {
-        "APPROACH": "present.next", "RETREAT": "present.prev", "IR_TAP": "present.next", "IR_HOLD": "present.blank"}},
+        "APPROACH": "present.next", "RETREAT": "present.next", "LONG_HOLD": "present.prev",
+        "IR_TAP": "present.next", "IR_HOLD": "present.blank"}},
 ]
 
 DEFAULT_SETTINGS = {
@@ -49,6 +54,7 @@ DEFAULT_SETTINGS = {
     "near_cm": 5.0,
     "far_cm": 45.0,
     "ir_hold_ms": 900,
+    "long_hold_ms": 5000,
 }
 
 DEFAULT_ACTIVE = {"control": "presenter", "canvas": "canvas", "music": "music", "slides": "deck"}
@@ -100,7 +106,7 @@ def validate_setting(key: str, value):
     lo, hi = LIMITS[key]
     if not lo <= value <= hi:
         raise ValueError(f"{key} precisa ficar entre {lo} e {hi}.")
-    return int(value) if key in {"cooldown_ms", "ir_hold_ms"} else float(value)
+    return int(value) if key in {"cooldown_ms", "ir_hold_ms", "long_hold_ms"} else float(value)
 
 
 class ProfileStore:

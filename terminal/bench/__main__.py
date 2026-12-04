@@ -20,6 +20,7 @@ from terminal.bench.assistant import (
     run_stage_c,
     run_stage_d,
 )
+from terminal.bench.monitor import format_summary, open_output, run_monitor
 from terminal.bench.e2e import DEFAULT_E2E_REPORT_PATH, run_pet_launch_e2e_validation
 from terminal.bench.pinout import (
     PREFERRED_ECHO_R1_OHM,
@@ -63,6 +64,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_diag.add_argument("--baudrate", type=int, default=115200, help="Baudrate serial.")
     p_diag.add_argument("--simulate", action="store_true", help="Executa contra o simulador virtual.")
     p_diag.add_argument("--log-path", default=str(DEFAULT_BENCH_LOG_PATH), help="Arquivo de log JSON.")
+
+    # 5b. monitor
+    p_mon = sub.add_parser(
+        "monitor",
+        help="Consulta DIAG ou IOT_DIAG periodicamente e resume latencia, memoria, pilhas e descartes.",
+    )
+    p_mon.add_argument("--serial-port", default=None, help="Porta serial fisica (ex: COM3 ou /dev/ttyUSB0).")
+    p_mon.add_argument("--baudrate", type=int, default=115200, help="Baudrate serial.")
+    p_mon.add_argument("--simulate", action="store_true", help="Executa contra o simulador (nao e medicao).")
+    p_mon.add_argument("--command", choices=("DIAG", "IOT_DIAG"), default="DIAG", help="Comando consultado.")
+    p_mon.add_argument("--duration", type=float, default=300.0, help="Duracao total em segundos.")
+    p_mon.add_argument("--interval", type=float, default=10.0, help="Intervalo entre consultas em segundos.")
+    p_mon.add_argument("--out", required=True, help="Arquivo JSON Lines de saida (uma linha por consulta).")
 
     # 6. inspect
     p_insp = sub.add_parser("inspect", help="Inspeciona telemetria JSONL, frequencia Hz, timeouts e perdas.")
@@ -196,6 +210,21 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Modo/LCD:    modo={snap.active_mode} | quadros LCD={snap.lcd_frames} | NVS writes={snap.nvs_writes}")
         print(f"Heap Livre:  {snap.free_heap_bytes} bytes | RTT={snap.roundtrip_ms:.2f} ms")
         return 0
+
+    if args.subcommand == "monitor":
+        if not args.serial_port and not args.simulate:
+            parser.error("Informe '--serial-port' para hardware real ou '--simulate' para o simulador.")
+        ep, step_cb, origin_tag, cleanup = _open_bench_session(args.serial_port, args.simulate, args.baudrate)
+        try:
+            with open_output(args.out) as out:
+                summary = run_monitor(
+                    ep, args.command, args.duration, args.interval, out, origin_tag, step_callback=step_cb,
+                )
+        finally:
+            cleanup()
+        print(format_summary(summary))
+        print(f"Registro: {args.out}")
+        return 0 if summary.answered else 1
 
     if args.subcommand == "inspect":
         if not args.serial_port and not args.simulate:

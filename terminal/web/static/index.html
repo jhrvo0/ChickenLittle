@@ -42,7 +42,6 @@
     <ul class="rail-list">
       <li><a href="#home" data-nav="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="rail-label">Início</span></a></li>
       <li><a href="#control" data-nav="control"><svg class="ic" aria-hidden="true"><use href="#i-control"/></svg><span class="rail-label">Motion Control</span></a></li>
-      <li><a href="#canvas" data-nav="canvas"><svg class="ic" aria-hidden="true"><use href="#i-canvas"/></svg><span class="rail-label">Motion Canvas</span></a></li>
       <li><a href="#music" data-nav="music"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg><span class="rail-label">Air Music</span></a></li>
       <li><a href="#slides" data-nav="slides"><svg class="ic" aria-hidden="true"><use href="#i-slides"/></svg><span class="rail-label">Air Slides</span></a></li>
       <li><a href="#intelligence" data-nav="intelligence"><svg class="ic" aria-hidden="true"><use href="#i-intel"/></svg><span class="rail-label">Motion Intelligence</span></a></li>
@@ -127,20 +126,16 @@
             <span class="num">01</span><svg class="ic" aria-hidden="true"><use href="#i-control"/></svg>
             <span class="name">Motion Control</span><span class="verb">gesto → ação</span>
           </a>
-          <a class="module-entry" href="#canvas" data-nav-card="canvas">
-            <span class="num">02</span><svg class="ic" aria-hidden="true"><use href="#i-canvas"/></svg>
-            <span class="name">Motion Canvas</span><span class="verb">distância → luz</span>
-          </a>
           <a class="module-entry" href="#music" data-nav-card="music">
-            <span class="num">03</span><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>
+            <span class="num">02</span><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>
             <span class="name">Air Music</span><span class="verb">distância → nota</span>
           </a>
           <a class="module-entry" href="#slides" data-nav-card="slides">
-            <span class="num">04</span><svg class="ic" aria-hidden="true"><use href="#i-slides"/></svg>
+            <span class="num">03</span><svg class="ic" aria-hidden="true"><use href="#i-slides"/></svg>
             <span class="name">Air Slides</span><span class="verb">gesto → slide</span>
           </a>
           <a class="module-entry" href="#intelligence" data-nav-card="intelligence">
-            <span class="num">05</span><svg class="ic" aria-hidden="true"><use href="#i-intel"/></svg>
+            <span class="num">04</span><svg class="ic" aria-hidden="true"><use href="#i-intel"/></svg>
             <span class="name">Motion Intelligence</span><span class="verb">regras × ML × TinyML</span>
           </a>
         </nav>
@@ -209,6 +204,10 @@
           <div class="field range">
             <label for="ir-hold">Toque longo no IR <output id="ir-hold-out">900 ms</output></label>
             <input type="range" id="ir-hold" min="500" max="3000" step="50">
+          </div>
+          <div class="field range">
+            <label for="long-hold">Segurar para voltar slide <output id="long-hold-out">5 s</output></label>
+            <input type="range" id="long-hold" min="3000" max="30000" step="500">
           </div>
           <label class="check"><input type="checkbox" id="repeat-lock"> Bloquear gesto repetido</label>
         </aside>
@@ -339,6 +338,7 @@
         <div class="slides-nav">
           <button class="round" id="slide-prev" type="button" aria-label="Slide anterior"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button>
           <span id="slide-count">1 / 1</span>
+          <span class="slide-hold" id="slide-hold" hidden></span>
           <button class="round" id="slide-next" type="button" aria-label="Próximo slide"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
           <span class="slide-dots" id="slide-dots" aria-hidden="true"></span>
           <button class="btn ghost small" id="slide-full" type="button"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg>Apresentar</button>
@@ -352,6 +352,7 @@
         <button class="level" type="button" data-level="live" aria-pressed="true"><span class="level-n">05.1</span><span class="level-name">Sinais ao vivo</span><span class="level-state" id="level-state-live">—</span></button>
         <button class="level" type="button" data-level="models" aria-pressed="false"><span class="level-n">05.2</span><span class="level-name">Modelos e experimentos</span><span class="level-state" id="level-state-models">—</span></button>
         <button class="level" type="button" data-level="inference" aria-pressed="false"><span class="level-n">05.3</span><span class="level-name">Inferências</span><span class="level-state" id="level-state-inference">—</span></button>
+        <button class="level" type="button" data-level="ops" aria-pressed="false"><span class="level-n">05.4</span><span class="level-name">Operação</span><span class="level-state" id="level-state-ops">—</span></button>
         <div class="ml-service" id="ml-service" role="status"></div>
       </nav>
 
@@ -386,17 +387,30 @@
           <header class="panel-head"><div><span class="eyebrow">Dados reais · ESP32</span><h2>Coleta guiada</h2></div></header>
           <div class="collect-form" id="collect-form">
             <label>Participante<input id="participant" maxlength="24" placeholder="p01" autocomplete="off"></label>
-            <label>Repetições<select id="repeats"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+            <label>Repetições<select id="repeats"><option selected>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
             <button class="btn primary" id="record-start" type="button">Iniciar gravação</button>
             <button class="btn ghost" id="record-stop" type="button" hidden>Interromper</button>
           </div>
           <div class="prompt" id="collect-prompt" hidden>
-            <span class="prompt-label" id="prompt-label">—</span>
-            <span class="prompt-text" id="prompt-text"></span>
-            <div class="prompt-bar"><span id="prompt-bar"></span></div>
+            <div class="prompt-timer" aria-hidden="true">
+              <svg viewBox="0 0 100 100">
+                <circle class="prompt-ring-track" cx="50" cy="50" r="44"/>
+                <circle id="prompt-ring" class="prompt-ring-value" cx="50" cy="50" r="44" pathLength="100"/>
+              </svg>
+              <span id="prompt-seconds">—</span>
+            </div>
+            <div class="prompt-cue" aria-live="polite">
+              <small id="prompt-phase"></small>
+              <strong class="prompt-label" id="prompt-label"></strong>
+              <span class="prompt-text" id="prompt-text"></span>
+            </div>
             <small id="prompt-meta"></small>
           </div>
-          <p class="hint" id="collect-result">Repouso, aproximar, afastar, segurar. Só a ESP32 real grava em <code>data/raw/real/</code>; a demonstração grava à parte e não entra na avaliação.</p>
+          <div class="collect-plan">
+            <h3>Ordem por repetição</h3>
+            <ol id="collect-plan"></ol>
+          </div>
+          <p class="hint" id="collect-result" role="status">Conecte a ESP32 e informe o código do participante, como p01.</p>
           <p class="hint" id="collect-sessions"></p>
         </section>
         <section class="panel eval-panel">
@@ -448,12 +462,44 @@
             <div id="inf-query-result"></div>
           </div>
         </section>
+        <section class="panel inf-summary-panel">
+          <header class="panel-head"><div><span class="eyebrow">Acerto por janela · sessões rotuladas recebidas por MQTT</span><h2>O modelo publicado diante de dados novos</h2></div></header>
+          <dl class="kv-grid inf-summary" id="inf-summary"></dl>
+        </section>
+        <section class="panel inf-timeline" id="inf-timeline"></section>
         <section class="panel ledger-panel">
           <header class="panel-head">
             <div><span class="eyebrow">Histórico · sessões persistidas</span><h2>Previsões automáticas</h2></div>
-            <span class="hint ledger-scope">Última janela causal de cada sessão · fora do portão · não aciona módulos</span>
+            <span class="hint ledger-scope">Previsão: última janela causal de cada sessão · fora do portão · não aciona módulos · clique numa sessão para ver todas as janelas</span>
           </header>
-          <div class="table-wrap"><table class="history ledger"><thead><tr><th>Hora</th><th>Sessão</th><th>Entrada</th><th>Previsão</th><th>Distribuição</th><th>Conf.</th><th>Amostras / janelas</th><th>Modelo · treino</th><th>Estado</th></tr></thead><tbody id="inf-ledger"></tbody></table></div>
+          <div class="table-wrap"><table class="history ledger"><thead><tr><th>Hora</th><th>Sessão</th><th>Entrada</th><th>Previsão</th><th>Distribuição</th><th>Conf.</th><th>Amostras / janelas</th><th>Acerto / janela</th><th>Treino</th><th>Modelo · treino</th><th>Estado</th></tr></thead><tbody id="inf-ledger"></tbody></table></div>
+        </section>
+      </div>
+
+      <!-- 05.4 · operação em tempo de execução (/api/ml/monitor + /api/ml/telemetry) -->
+      <div class="ml-level" data-level="ops" id="ml-ops" hidden>
+        <p class="ml-notice" id="ml-notice-ops" hidden></p>
+        <section class="panel ops-device">
+          <header class="panel-head">
+            <div><span class="eyebrow">Dispositivo → MQTT → banco de dados → API · ~15 s</span><h2>Leituras da stack e classificação ao vivo</h2></div>
+            <div class="legend"><span class="lg filt">distância</span><span class="lg ir">IR</span><span class="lg ml">janela classificada</span><span class="lg miss">sem eco</span></div>
+          </header>
+          <canvas id="ops-chart" class="intel-chart ops-chart" aria-label="Série temporal das leituras do dispositivo da stack e classe prevista em cada janela"></canvas>
+          <div class="ops-device-line" id="ops-device"></div>
+        </section>
+        <section class="panel ops-services">
+          <header class="panel-head"><div><span class="eyebrow">Serviços da stack</span><h2>Funcionamento agora</h2></div></header>
+          <ul class="svc-list" id="ops-services"></ul>
+          <p class="hint">Sondas feitas pela API a cada 5 s. Com um serviço fora do ar, a inferência do modelo publicado continua.</p>
+        </section>
+        <section class="panel ops-indicators">
+          <header class="panel-head"><div><span class="eyebrow">Indicadores</span><h2>Ingestão e inferência</h2></div></header>
+          <dl class="kv-grid" id="ops-indicators"></dl>
+        </section>
+        <section class="panel ops-pipeline">
+          <header class="panel-head"><div><span class="eyebrow">Pipeline de dados</span><h2>Do dispositivo ao modelo em produção</h2></div></header>
+          <div id="ops-pipeline"></div>
+          <p class="hint">O Airflow confere os dados a cada 15 minutos: com sessões novas no banco, treina, registra no MLflow e publica o modelo; sem dados novos, não treina.</p>
         </section>
       </div>
     </section>

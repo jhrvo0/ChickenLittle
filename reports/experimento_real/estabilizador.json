@@ -1,0 +1,468 @@
+{
+  "experiment_id": "20261203T185532_747c47b8",
+  "model": "mlp_compact",
+  "development_groups": [
+    "p01",
+    "p02",
+    "p03",
+    "p04"
+  ],
+  "test_groups": [
+    "p06"
+  ],
+  "stress_groups": [
+    "p05"
+  ],
+  "calibration": {
+    "model": "mlp_compact",
+    "selection": "max mean per-person event F1 (3 decimals), tie-break min undue commands/min, then the first (simplest) config in grid order",
+    "grid": {
+      "min_confidence": [
+        0.6,
+        0.7,
+        0.8,
+        0.9
+      ],
+      "min_consecutive_windows": [
+        2,
+        3,
+        4,
+        6
+      ],
+      "cooldown_ms": [
+        700,
+        1500,
+        3000
+      ],
+      "require_neutral_reset": [
+        false,
+        true
+      ],
+      "neutral_reset_windows": [
+        1,
+        3,
+        6
+      ]
+    },
+    "configs_evaluated": 288,
+    "original": {
+      "config": {
+        "min_confidence": 0.6,
+        "min_consecutive_windows": 2,
+        "cooldown_ms": 700,
+        "require_neutral_reset": false,
+        "neutral_reset_windows": 1
+      },
+      "per_person": {
+        "p01": {
+          "true_episodes": 9,
+          "matched_episodes": 9,
+          "duplicate_activations": 16,
+          "false_activations": 4,
+          "rejected_windows": 1035,
+          "false_by_true_label": {
+            "APPROACH": 1,
+            "HOLD": 2,
+            "RETREAT": 1
+          },
+          "event_precision": 0.3103,
+          "event_recall": 1.0,
+          "event_f1": 0.4737,
+          "minutes": 2.67,
+          "false_per_min": 1.497,
+          "undue_per_min": 7.486
+        },
+        "p02": {
+          "true_episodes": 23,
+          "matched_episodes": 23,
+          "duplicate_activations": 42,
+          "false_activations": 6,
+          "rejected_windows": 2635,
+          "false_by_true_label": {
+            "APPROACH": 3,
+            "NEUTRAL": 2,
+            "RETREAT": 1
+          },
+          "event_precision": 0.3239,
+          "event_recall": 1.0,
+          "event_f1": 0.4894,
+          "minutes": 6.8,
+          "false_per_min": 0.882,
+          "undue_per_min": 7.057
+        },
+        "p03": {
+          "true_episodes": 9,
+          "matched_episodes": 9,
+          "duplicate_activations": 14,
+          "false_activations": 7,
+          "rejected_windows": 1035,
+          "false_by_true_label": {
+            "HOLD": 6,
+            "RETREAT": 1
+          },
+          "event_precision": 0.3,
+          "event_recall": 1.0,
+          "event_f1": 0.4615,
+          "minutes": 2.68,
+          "false_per_min": 2.616,
+          "undue_per_min": 7.847
+        },
+        "p04": {
+          "true_episodes": 7,
+          "matched_episodes": 7,
+          "duplicate_activations": 18,
+          "false_activations": 1,
+          "rejected_windows": 1020,
+          "false_by_true_label": {
+            "RETREAT": 1
+          },
+          "event_precision": 0.2692,
+          "event_recall": 1.0,
+          "event_f1": 0.4242,
+          "minutes": 2.61,
+          "false_per_min": 0.384,
+          "undue_per_min": 7.287
+        }
+      },
+      "mean_event_f1": 0.46220000000000006,
+      "mean_undue_per_min": 7.41925
+    },
+    "selected": {
+      "config": {
+        "min_confidence": 0.8,
+        "min_consecutive_windows": 2,
+        "cooldown_ms": 3000,
+        "require_neutral_reset": true,
+        "neutral_reset_windows": 1
+      },
+      "per_person": {
+        "p01": {
+          "true_episodes": 9,
+          "matched_episodes": 9,
+          "duplicate_activations": 0,
+          "false_activations": 0,
+          "rejected_windows": 1055,
+          "false_by_true_label": {},
+          "event_precision": 1.0,
+          "event_recall": 1.0,
+          "event_f1": 1.0,
+          "minutes": 2.67,
+          "false_per_min": 0.0,
+          "undue_per_min": 0.0
+        },
+        "p02": {
+          "true_episodes": 23,
+          "matched_episodes": 19,
+          "duplicate_activations": 0,
+          "false_activations": 4,
+          "rejected_windows": 2683,
+          "false_by_true_label": {
+            "APPROACH": 3,
+            "NEUTRAL": 1
+          },
+          "event_precision": 0.8261,
+          "event_recall": 0.8261,
+          "event_f1": 0.8261,
+          "minutes": 6.8,
+          "false_per_min": 0.588,
+          "undue_per_min": 0.588
+        },
+        "p03": {
+          "true_episodes": 9,
+          "matched_episodes": 9,
+          "duplicate_activations": 0,
+          "false_activations": 2,
+          "rejected_windows": 1054,
+          "false_by_true_label": {
+            "HOLD": 2
+          },
+          "event_precision": 0.8182,
+          "event_recall": 1.0,
+          "event_f1": 0.9,
+          "minutes": 2.68,
+          "false_per_min": 0.747,
+          "undue_per_min": 0.747
+        },
+        "p04": {
+          "true_episodes": 7,
+          "matched_episodes": 7,
+          "duplicate_activations": 0,
+          "false_activations": 0,
+          "rejected_windows": 1039,
+          "false_by_true_label": {},
+          "event_precision": 1.0,
+          "event_recall": 1.0,
+          "event_f1": 1.0,
+          "minutes": 2.61,
+          "false_per_min": 0.0,
+          "undue_per_min": 0.0
+        }
+      },
+      "mean_event_f1": 0.9315249999999999,
+      "mean_undue_per_min": 0.33375
+    },
+    "best_without_neutral_reset": {
+      "config": {
+        "min_confidence": 0.8,
+        "min_consecutive_windows": 2,
+        "cooldown_ms": 3000,
+        "require_neutral_reset": false,
+        "neutral_reset_windows": 1
+      },
+      "per_person": {
+        "p01": {
+          "true_episodes": 9,
+          "matched_episodes": 9,
+          "duplicate_activations": 3,
+          "false_activations": 0,
+          "rejected_windows": 1052,
+          "false_by_true_label": {},
+          "event_precision": 0.75,
+          "event_recall": 1.0,
+          "event_f1": 0.8571,
+          "minutes": 2.67,
+          "false_per_min": 0.0,
+          "undue_per_min": 1.123
+        },
+        "p02": {
+          "true_episodes": 23,
+          "matched_episodes": 20,
+          "duplicate_activations": 7,
+          "false_activations": 4,
+          "rejected_windows": 2675,
+          "false_by_true_label": {
+            "APPROACH": 3,
+            "NEUTRAL": 1
+          },
+          "event_precision": 0.6452,
+          "event_recall": 0.8696,
+          "event_f1": 0.7407,
+          "minutes": 6.8,
+          "false_per_min": 0.588,
+          "undue_per_min": 1.617
+        },
+        "p03": {
+          "true_episodes": 9,
+          "matched_episodes": 9,
+          "duplicate_activations": 3,
+          "false_activations": 2,
+          "rejected_windows": 1051,
+          "false_by_true_label": {
+            "HOLD": 2
+          },
+          "event_precision": 0.6429,
+          "event_recall": 1.0,
+          "event_f1": 0.7826,
+          "minutes": 2.68,
+          "false_per_min": 0.747,
+          "undue_per_min": 1.868
+        },
+        "p04": {
+          "true_episodes": 7,
+          "matched_episodes": 7,
+          "duplicate_activations": 3,
+          "false_activations": 0,
+          "rejected_windows": 1036,
+          "false_by_true_label": {},
+          "event_precision": 0.7,
+          "event_recall": 1.0,
+          "event_f1": 0.8235,
+          "minutes": 2.61,
+          "false_per_min": 0.0,
+          "undue_per_min": 1.151
+        }
+      },
+      "mean_event_f1": 0.800975,
+      "mean_undue_per_min": 1.43975
+    },
+    "top10": [
+      {
+        "config": {
+          "min_confidence": 0.8,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 3000,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 1
+        },
+        "mean_event_f1": 0.9315,
+        "mean_undue_per_min": 0.334
+      },
+      {
+        "config": {
+          "min_confidence": 0.8,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 3000,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 3
+        },
+        "mean_event_f1": 0.9315,
+        "mean_undue_per_min": 0.334
+      },
+      {
+        "config": {
+          "min_confidence": 0.8,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 3000,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 6
+        },
+        "mean_event_f1": 0.9315,
+        "mean_undue_per_min": 0.334
+      },
+      {
+        "config": {
+          "min_confidence": 0.9,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 3000,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 1
+        },
+        "mean_event_f1": 0.9123,
+        "mean_undue_per_min": 0.334
+      },
+      {
+        "config": {
+          "min_confidence": 0.9,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 3000,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 3
+        },
+        "mean_event_f1": 0.9123,
+        "mean_undue_per_min": 0.334
+      },
+      {
+        "config": {
+          "min_confidence": 0.9,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 3000,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 6
+        },
+        "mean_event_f1": 0.9123,
+        "mean_undue_per_min": 0.334
+      },
+      {
+        "config": {
+          "min_confidence": 0.8,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 700,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 1
+        },
+        "mean_event_f1": 0.912,
+        "mean_undue_per_min": 0.708
+      },
+      {
+        "config": {
+          "min_confidence": 0.8,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 700,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 3
+        },
+        "mean_event_f1": 0.912,
+        "mean_undue_per_min": 0.708
+      },
+      {
+        "config": {
+          "min_confidence": 0.8,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 700,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 6
+        },
+        "mean_event_f1": 0.912,
+        "mean_undue_per_min": 0.708
+      },
+      {
+        "config": {
+          "min_confidence": 0.8,
+          "min_consecutive_windows": 2,
+          "cooldown_ms": 1500,
+          "require_neutral_reset": true,
+          "neutral_reset_windows": 1
+        },
+        "mean_event_f1": 0.9111,
+        "mean_undue_per_min": 0.521
+      }
+    ]
+  },
+  "frozen_evaluation": {
+    "original": {
+      "p06": {
+        "true_episodes": 12,
+        "matched_episodes": 12,
+        "duplicate_activations": 23,
+        "false_activations": 19,
+        "rejected_windows": 1366,
+        "false_by_true_label": {
+          "APPROACH": 2,
+          "HOLD": 2,
+          "NEUTRAL": 14,
+          "RETREAT": 1
+        },
+        "event_precision": 0.2222,
+        "event_recall": 1.0,
+        "event_f1": 0.3636,
+        "minutes": 3.57,
+        "false_per_min": 5.327,
+        "undue_per_min": 11.776
+      },
+      "p05": {
+        "true_episodes": 9,
+        "matched_episodes": 9,
+        "duplicate_activations": 18,
+        "false_activations": 86,
+        "rejected_windows": 951,
+        "false_by_true_label": {
+          "APPROACH": 2,
+          "NEUTRAL": 84
+        },
+        "event_precision": 0.0796,
+        "event_recall": 1.0,
+        "event_f1": 0.1475,
+        "minutes": 2.68,
+        "false_per_min": 32.148,
+        "undue_per_min": 38.876
+      }
+    },
+    "selected": {
+      "p06": {
+        "true_episodes": 12,
+        "matched_episodes": 11,
+        "duplicate_activations": 1,
+        "false_activations": 6,
+        "rejected_windows": 1402,
+        "false_by_true_label": {
+          "HOLD": 1,
+          "NEUTRAL": 4,
+          "RETREAT": 1
+        },
+        "event_precision": 0.6111,
+        "event_recall": 0.9167,
+        "event_f1": 0.7333,
+        "minutes": 3.57,
+        "false_per_min": 1.682,
+        "undue_per_min": 1.963
+      },
+      "p05": {
+        "true_episodes": 9,
+        "matched_episodes": 6,
+        "duplicate_activations": 0,
+        "false_activations": 7,
+        "rejected_windows": 1051,
+        "false_by_true_label": {
+          "NEUTRAL": 7
+        },
+        "event_precision": 0.4615,
+        "event_recall": 0.6667,
+        "event_f1": 0.5455,
+        "minutes": 2.68,
+        "false_per_min": 2.617,
+        "undue_per_min": 2.617
+      }
+    }
+  },
+  "note": "Calibração só com previsões fora do treino de cada pessoa de desenvolvimento; a pessoa de teste e o teste de estresse foram avaliados uma única vez, depois de congelar a configuração."
+}

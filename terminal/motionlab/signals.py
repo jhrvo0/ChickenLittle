@@ -79,6 +79,48 @@ class SignalTracker:
         return self.snapshot
 
 
+class PresenceHoldTracker:
+    """Mão parada na zona ativa por `hold_ms` vira um `LONG_HOLD` (uma vez por permanência).
+
+    Usa a presença do `SignalTracker`, que já tolera falhas curtas do eco (300 ms). Tirar a mão
+    da zona rearma o gatilho.
+    """
+
+    # O HC-SR04 da bancada solta ecos falsos (sem eco, ~64 cm, ~200 cm) mesmo com a mão parada.
+    # Só uma ausência contínua maior que isto encerra a permanência e zera a contagem.
+    GAP_TOLERANCE_MS = 1200
+
+    def __init__(self, hold_ms: int = 5000) -> None:
+        self.hold_ms = hold_ms
+        self.reset()
+
+    def reset(self) -> None:
+        self._since: int | None = None
+        self._last_seen: int | None = None
+        self._fired = False
+
+    def push(self, in_zone: bool, ts_ms: int) -> list[str]:
+        """`in_zone`: leitura bruta válida dentro da zona ativa neste frame."""
+        if not in_zone:
+            if self._last_seen is not None and ts_ms - self._last_seen > self.GAP_TOLERANCE_MS:
+                self.reset()
+            return []
+        if self._since is None:
+            self._since = ts_ms
+        self._last_seen = ts_ms
+        if not self._fired and ts_ms - self._since >= self.hold_ms:
+            self._fired = True
+            return ["LONG_HOLD"]
+        return []
+
+    @property
+    def fired(self) -> bool:
+        return self._fired
+
+    def held_ms(self, ts_ms: int) -> int:
+        return ts_ms - self._since if self._since is not None else 0
+
+
 class IrTracker:
     """Bordas do TCRT5000 viram eventos discretos: toque curto (`IR_TAP`) e toque longo (`IR_HOLD`)."""
 

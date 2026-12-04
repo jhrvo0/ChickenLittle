@@ -1,0 +1,38 @@
+{
+  "kind": "mqtt_ipv6_demo",
+  "generated_at_iso": "2026-12-02T22:55:17+00:00",
+  "ipv6": true,
+  "listener_address": "::1",
+  "broker": "mosquitto version 2.1.4",
+  "tls": true,
+  "auth": "password + ACL",
+  "anonymous": false,
+  "topic": "motionlab/v1/devices/ipv6_demo/samples",
+  "messages_published": 20,
+  "messages_acked_qos1": 20,
+  "messages_received": 20,
+  "sockets": {
+    "publisher": {
+      "family": "AF_INET6",
+      "local_address": "::1",
+      "remote_address": "::1",
+      "tls_version": "TLSv1.3"
+    },
+    "subscriber": {
+      "family": "AF_INET6",
+      "local_address": "::1",
+      "remote_address": "::1",
+      "tls_version": "TLSv1.3"
+    }
+  },
+  "broker_log_connections": [
+    "2026-12-02T19:55:15: mosquitto version 2.1.4 starting",
+    "2026-12-02T19:55:15: Opening ipv6 listen socket on port 62137.",
+    "2026-12-02T19:55:15: mosquitto version 2.1.4 running",
+    "2026-12-02T19:55:15: New client connected from ::1:62141 as motionlab_ipv6_sub (p4, c1, k60, u'ipv6_demo_sub').",
+    "2026-12-02T19:55:15: New client connected from ::1:62145 as motionlab_ipv6_pub (p4, c1, k60, u'ipv6_demo_pub').",
+    "2026-12-02T19:55:17: mosquitto version 2.1.4 terminating"
+  ],
+  "data_origin": "demo",
+  "scope": "Processos no notebook; a placa ESP32 nao participa desta demonstracao."
+}

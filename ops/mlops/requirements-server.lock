@@ -62,6 +62,7 @@ pluggy==1.7.0
 prettytable==3.18.0
 propcache==0.5.4
 protobuf==7.36.2
+psycopg2-binary==2.9.13
 pyarrow==26.0.1
 pyasn1==0.6.5
 pyasn1_modules==0.4.2

@@ -2,12 +2,14 @@
  * @file main.cpp
  * @brief Firmware Embarcado Completo MotionPet (ESP-WROOM-32 / FreeRTOS — Ciclo 3: Marcos A, B e C).
  *
- * Arquitetura multitarefa cooperativa/preemptiva com 5 tasks FreeRTOS em APP_CPU_NUM:
+ * Arquitetura multitarefa cooperativa/preemptiva com tasks FreeRTOS em APP_CPU_NUM:
  *   1. TaskSensorAcquire (Prio 4, 3072 B): Aquisição periódica HC-SR04 + TCRT5000 + Potenciômetro ADC1.
  *   2. TaskGestureInfer  (Prio 3, 4096 B): Filtro causal, buffer circular, 11 features, TinyML e estabilizador.
  *   3. TaskPetDomain     (Prio 2, 4096 B): Motor autoritativo do Pet (1 Hz), comandos, gestos e persistência NVS.
  *   4. TaskSerialComm    (Prio 2, 4096 B): Único proprietário da UART0 (115200 baud), protocolo JSON Lines v1 puro.
- *   5. TaskLcdDisplay    (Prio 1, 3072 B): Atualização diferencial sem flicker (5 Hz) do LCD 2004A em modo 4 bits.
+ *   5. TaskLcdDisplay    (Prio 1, 3072 B): Atualização diferencial sem flicker (5 Hz) do LCD 2004A. Só é criada
+ *      com MOTIONLAB_LCD_HW_ENABLED=1; sem LCD físico, TaskSerialComm monta o quadro 20x4 sob demanda.
+ * A tarefa de rede (MotionIoT) roda em PRO_CPU_NUM e só existe com configuração privada de Wi-Fi/MQTT.
  *
  * NOTA CRÍTICA: Logs textuais soltos estão desativados (`CORE_DEBUG_LEVEL=0`) e proibidos na UART0
  * para garantir compatibilidade 100% pura com JSON Lines v1 (`SessionCollector` e `TerminalHostClient`).
@@ -54,7 +56,9 @@ typedef struct {
 static SensorDriverContext g_sensor_drv;
 static GestureClassifierContext g_gesture_ctx;
 static PetPersistenceContext g_pet_nvs;
+#if MOTIONLAB_LCD_HW_ENABLED
 static LCDDriverContext g_lcd_drv;
+#endif
 static JsonlContext g_jsonl_ctx;
 static FirmwareRuntimeMetrics g_metrics;
 
@@ -83,10 +87,36 @@ static TaskHandle_t g_task_sensor_handle = NULL;
 static TaskHandle_t g_task_gesture_handle = NULL;
 static TaskHandle_t g_task_pet_handle = NULL;
 static TaskHandle_t g_task_serial_handle = NULL;
+#if MOTIONLAB_LCD_HW_ENABLED
 static TaskHandle_t g_task_lcd_handle = NULL;
+#endif
 
 static uint32_t now_monotonic_ms(void) {
     return (uint32_t)((uint64_t)esp_timer_get_time() / 1000ULL);
+}
+
+// Monta o quadro 20x4 do LCD, que também é enviado ao notebook como `lcd_frame`.
+// Chamar sem g_state_mutex. Usa armazenamento estático: com LCD físico só TaskLcdDisplay chama,
+// sem LCD só TaskSerialComm chama (nunca as duas), o que evita crescer a pilha de qualquer uma.
+static void compose_display_frame(uint32_t visual_frame_idx, LCDFrameBuffer *out) {
+    static PetStateSnapshot pet_snap;
+    static SensorRawFrame sensor_snap;
+    static LCDFrameBuffer host_frame;
+    bool has_sensor = false;
+    bool show_host_frame = false;
+
+    if (xSemaphoreTake(g_state_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        pet_snap = g_shared_pet_state;
+        sensor_snap = g_latest_sensor_frame;
+        has_sensor = g_has_latest_sensor;
+        show_host_frame = g_has_host_lcd && fw_strcmp(g_active_mode, "PET_LAUNCH") == 0 &&
+            (uint32_t)(now_monotonic_ms() - g_host_lcd_received_ms) < 2000UL;
+        if (show_host_frame) host_frame = g_host_lcd_frame;
+        xSemaphoreGive(g_state_mutex);
+    }
+
+    if (show_host_frame) *out = host_frame;
+    else lcd_format_pet_frame(&pet_snap, visual_frame_idx, has_sensor ? &sensor_snap : NULL, out);
 }
 
 static bool is_supported_mode_name(const char *mode_name) {
@@ -511,7 +541,10 @@ static void handle_serial_rx_line(const char *rx_line, char *tx_buf, size_t tx_c
     }
 
     const char *ack_msg = "ok";
-    char status_buf[384];
+    // O DIAG real passa de 384 caracteres (~400 com contadores de minutos de uso) e o pior
+    // caso, com todos os contadores em 10 digitos, fica perto de 600: com 384 o final
+    // (`mode=`) saia cortado. Estatico: so a TaskSerialComm chama, sem custo de pilha.
+    static char status_buf[640];
 
     if (parsed.kind == RX_MSG_ACQ_START) {
         if (xSemaphoreTake(g_state_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
@@ -637,6 +670,11 @@ static void TaskSerialComm(void *param) {
 
         if (send_pet_sync) {
             uint32_t ts = now_monotonic_ms();
+#if !MOTIONLAB_LCD_HW_ENABLED
+            // Sem LCD físico não há TaskLcdDisplay: o quadro sai montado na hora do envio.
+            // Mesma cadência visual da tarefa do LCD (troca de quadro a cada ~600 ms).
+            compose_display_frame(ts / 600UL, &lcd_snap);
+#endif
             if (jsonl_serialize_pet_state(&g_jsonl_ctx, tx_buf, sizeof(tx_buf), ts, &pet_snap)) {
                 Serial.print(tx_buf);
             }
@@ -657,6 +695,7 @@ static void TaskSerialComm(void *param) {
     }
 }
 
+#if MOTIONLAB_LCD_HW_ENABLED
 // ============================================================================
 // 5. TaskLcdDisplay: Atualização diferencial sem flicker do LCD 2004A (5 Hz)
 // ============================================================================
@@ -666,29 +705,12 @@ static void TaskLcdDisplay(void *param) {
     uint32_t anim_phase = 0UL;
 
     for (;;) {
-        PetStateSnapshot pet_snap{};
-        SensorRawFrame sensor_snap{};
-        bool has_sensor = false;
-        bool show_host_frame = false;
-        LCDFrameBuffer host_frame{};
-
-        if (xSemaphoreTake(g_state_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-            pet_snap = g_shared_pet_state;
-            sensor_snap = g_latest_sensor_frame;
-            has_sensor = g_has_latest_sensor;
-            show_host_frame = g_has_host_lcd && fw_strcmp(g_active_mode, "PET_LAUNCH") == 0 &&
-                (uint32_t)(now_monotonic_ms() - g_host_lcd_received_ms) < 2000UL;
-            if (show_host_frame) host_frame = g_host_lcd_frame;
-            xSemaphoreGive(g_state_mutex);
-        }
-
         // Animação não-bloqueante de 2 quadros alternada a cada ~600 ms (3 ciclos de 200 ms)
         uint32_t visual_frame_idx = anim_phase / 3UL;
         anim_phase++;
 
         LCDFrameBuffer frame_buf{};
-        if (show_host_frame) frame_buf = host_frame;
-        else lcd_format_pet_frame(&pet_snap, visual_frame_idx, has_sensor ? &sensor_snap : NULL, &frame_buf);
+        compose_display_frame(visual_frame_idx, &frame_buf);
         lcd_ctx_render_frame(&g_lcd_drv, &frame_buf);
 
         uint32_t hwm = (uint32_t)uxTaskGetStackHighWaterMark(NULL);
@@ -701,6 +723,7 @@ static void TaskLcdDisplay(void *param) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(LCD_REFRESH_PERIOD_MS));
     }
 }
+#endif // MOTIONLAB_LCD_HW_ENABLED
 
 // ============================================================================
 // Inicialização geral do ESP32 (setup / loop)
@@ -731,7 +754,7 @@ void setup(void) {
     pet_persistence_init(&g_pet_nvs, NULL, PET_NVS_MIN_AUTO_INTERVAL_MS);
 
     // 3. LCD 2004A pelo adaptador I2C PCF8574 (SDA=GPIO21, SCL=GPIO22), apenas se ligado.
-    // Sem LCD, g_lcd_drv fica nao inicializado e lcd_ctx_render_frame() retorna sem I/O.
+    // Sem LCD (padrao), nem o driver nem a TaskLcdDisplay existem; o quadro do notebook sai da TaskSerialComm.
 #if MOTIONLAB_LCD_HW_ENABLED
     LCDPinConfig lcd_cfg{};
     lcd_i2c_fill_pin_config(&lcd_cfg);
@@ -763,7 +786,8 @@ void setup(void) {
     // Disabled without private local configuration. No serial ownership in this module.
     iot_transport_start();
 
-    // 6. Cria as 5 tasks FreeRTOS em APP_CPU_NUM (evitando complexidade multicore desnecessária)
+    // 6. Cria as tasks FreeRTOS em APP_CPU_NUM (evitando complexidade multicore desnecessária).
+    // A tarefa do LCD só existe com LCD físico; sem ele, hwm_l fica 0 no DIAG.
     xTaskCreatePinnedToCore(
         TaskSensorAcquire,
         "SensorAcq",
@@ -804,6 +828,7 @@ void setup(void) {
         APP_CPU_NUM
     );
 
+#if MOTIONLAB_LCD_HW_ENABLED
     xTaskCreatePinnedToCore(
         TaskLcdDisplay,
         "LcdDisplay",
@@ -813,6 +838,7 @@ void setup(void) {
         &g_task_lcd_handle,
         APP_CPU_NUM
     );
+#endif
 }
 
 void loop(void) {

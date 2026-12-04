@@ -20,7 +20,7 @@ from terminal.motionlab.actions import CATALOG, CONTEXTS, ExternalRateLimiter, K
 from terminal.motionlab.dataset import GuidedRecorder
 from terminal.motionlab.profiles import ProfileStore
 from terminal.motionlab.recognizers import DEFAULT_MODEL_PATH, HostRecognizer, build_host_recognizers
-from terminal.motionlab.signals import IrTracker, SignalTracker
+from terminal.motionlab.signals import MIN_VALID_CM, IrTracker, PresenceHoldTracker, SignalTracker
 
 GESTURES = ("APPROACH", "RETREAT", "HOLD")
 MAX_FRAMES = 360
@@ -28,6 +28,10 @@ MAX_EVENTS = 300
 STALE_MS = 1000          # sinal mais velho que isso não autoriza ação
 ZONE_MEMORY_MS = 1200    # gesto vale se a mão esteve na zona ativa há pouco (o afastamento sai dela)
 AGREEMENT_FRAMES = 10    # ~700 ms a 70 ms/frame para casar eventos de regras e ML
+# Depois do "segurar", um gesto só vale se a mão continuar na frente do sensor por este tempo; se ela
+# sair da zona (leituras brutas fora por POST_HOLD_EXIT_MS), era só a retirada da mão e é descartado.
+POST_HOLD_CONFIRM_MS = 1000
+POST_HOLD_EXIT_MS = 300
 
 
 class MotionEngine:
@@ -41,7 +45,8 @@ class MotionEngine:
         self.recognizers = recognizers if recognizers is not None else build_host_recognizers(model_path)
         self.signal = SignalTracker()
         self.ir = IrTracker()
-        self.recorder = GuidedRecorder(data_root=data_root)
+        self.presence = PresenceHoldTracker()
+        self.recorder = GuidedRecorder(data_root=data_root, clock=clock)
         self.rate = ExternalRateLimiter(clock)
         self.module = "home"
         self.armed = False
@@ -59,6 +64,11 @@ class MotionEngine:
         self._last_exec_trigger: str | None = None
         self._intervals: deque = deque(maxlen=200)
         self._last_ts: int | None = None
+        self._hold_suppress = False   # depois do LONG_HOLD, gestos só valem confirmados (mão fica na zona)
+        self._post_hold_pending: tuple | None = None
+        self._out_of_zone_since: int | None = None
+        # Avanço da aproximação à espera de saber se a mão vai sair (passa) ou ficar (LONG_HOLD volta).
+        self._pending_advance: tuple | None = None
         self._apply_settings()
 
     # ------------------------------------------------------------------ ciclo de vida
@@ -66,6 +76,7 @@ class MotionEngine:
         s = self.store.settings
         self.signal.configure(s["near_cm"], s["far_cm"])
         self.ir.hold_ms = int(s["ir_hold_ms"])
+        self.presence.hold_ms = int(s["long_hold_ms"])
 
     def reset(self, origin: str = "NONE") -> None:
         """Nova conexão (ou desconexão): limpa histórico de sinal e DESARMA por segurança."""
@@ -74,6 +85,11 @@ class MotionEngine:
         self.external_enabled = False
         self.signal.reset()
         self.ir.reset()
+        self.presence.reset()
+        self._hold_suppress = False
+        self._pending_advance = None
+        self._post_hold_pending = None
+        self._out_of_zone_since = None
         for rec in self.recognizers.values():
             rec.reset()
         self.frames.clear()
@@ -102,6 +118,12 @@ class MotionEngine:
         snap = self.signal.push(frame.distance_cm, frame.valid_ultrasonic, ts_ms)
         if snap.present:
             self._last_present_host = now
+        elif self._last_present_host is None or (now - self._last_present_host) * 1000 > ZONE_MEMORY_MS:
+            # A mão saiu da zona (e o afastamento de saída já passou): nova permanência.
+            self._hold_suppress = False
+            self._post_hold_pending = None
+            if self._pending_advance is not None:
+                self._flush_pending_advance()   # entrou e saiu sem completar o "segurar": vale o avanço
         self.frames.append({
             "seq": self._frame_seq, "ts": ts_ms, "d": None if frame.distance_cm is None else round(frame.distance_cm, 2),
             "f": None if snap.filtered_cm is None else round(snap.filtered_cm, 2),
@@ -115,6 +137,13 @@ class MotionEngine:
                 self._route("ir", trigger, None, kind="sensor")
             else:
                 self._record({"source": "ir", "gesture": trigger, "confidence": None, "status": "observed"})
+        # Contagem do "segurar" pela leitura bruta: o filtro EMA sai da zona com um único eco falso.
+        in_zone = bool(frame.valid_ultrasonic) and frame.distance_cm is not None and \
+            MIN_VALID_CM <= frame.distance_cm <= self.signal.far_cm
+        if self._post_hold_pending is not None:
+            self._check_post_hold(in_zone, ts_ms)
+        for trigger in self.presence.push(in_zone, ts_ms):
+            self._route("presence", trigger, None, kind="sensor")
         for source, rec in self.recognizers.items():
             event = rec.push(frame, ts_ms)
             if event is not None:
@@ -147,7 +176,7 @@ class MotionEngine:
         base = {"source": source, "gesture": trigger,
                 "confidence": None if confidence is None else round(float(confidence), 4),
                 "confidence_kind": "rule" if kind == "rules" else "softmax" if kind == "ml" else None}
-        if source != "ir" and source != driver:
+        if source not in ("ir", "presence") and source != driver:
             return self._record({**base, "status": "observed"})
         context = self._context()
         if context is None:
@@ -158,7 +187,48 @@ class MotionEngine:
         reason = self._gate(trigger, action, confidence, kind)
         if reason is not None:
             return self._record({**base, "status": "rejected", "reason": reason, "action": action, "context": context})
+        if self._hold_suppress and trigger in GESTURES:
+            # Depois do segurar a mão ainda está na zona: o gesto espera para ver se ela fica (vale) ou
+            # sai (era a retirada da mão, descartado). Não obriga a tirar a mão para seguir usando.
+            self._post_hold_pending = (action, context, base, trigger, (self._last_ts or 0) + POST_HOLD_CONFIRM_MS)
+            self._out_of_zone_since = None
+            return self._record({**base, "status": "deferred", "reason": "after_long_hold", "action": action,
+                                 "context": context})
+        if trigger == "APPROACH" and "LONG_HOLD" in self.store.active_profile(context)["bindings"]:
+            # Com "segurar" mapeado, a mão que entra ainda pode ser um segurar: o avanço espera a mão
+            # sair (afastar ou deixar a zona). Se o LONG_HOLD vier antes, o avanço é descartado e o
+            # segurar volta exatamente 1 slide em relação a onde estava antes de a mão entrar.
+            self._pending_advance = (action, context, base, trigger)
+            return self._record({**base, "status": "deferred", "action": action, "context": context})
+        if self._pending_advance is not None and trigger in GESTURES:
+            # A mão saiu antes do segurar: vale um único avanço (o da entrada), não dois.
+            pending, self._pending_advance = self._pending_advance, None
+            return self._execute(*pending)
         return self._execute(action, context, base, trigger)
+
+    def _check_post_hold(self, in_zone: bool, ts_ms: int) -> None:
+        action, context, base, trigger, deadline = self._post_hold_pending
+        if not in_zone:
+            if self._out_of_zone_since is None:
+                self._out_of_zone_since = ts_ms
+            if ts_ms - self._out_of_zone_since >= POST_HOLD_EXIT_MS:
+                self._post_hold_pending = None
+                self._record({**base, "status": "rejected", "reason": "exit_after_long_hold", "action": action,
+                              "context": context})
+            return
+        self._out_of_zone_since = None
+        if ts_ms >= deadline:
+            self._post_hold_pending = None
+            if self.armed:
+                self._execute(action, context, base, trigger)
+
+    def _flush_pending_advance(self) -> None:
+        pending, self._pending_advance = self._pending_advance, None
+        if pending is not None and self.armed:
+            # Sem gatilho: o avanço pertence à entrada da mão, que já passou; não abre um novo cooldown
+            # contra o próximo gesto.
+            action, context, base, _ = pending
+            self._execute(action, context, base, None)
 
     def _gate(self, trigger: str, action: str, confidence: float | None, kind: str) -> str | None:
         s = self.store.settings
@@ -171,7 +241,8 @@ class MotionEngine:
             return "low_confidence"
         if trigger in GESTURES and (self._last_present_host is None or (now - self._last_present_host) * 1000 > ZONE_MEMORY_MS):
             return "out_of_zone"
-        if self._last_exec_host is not None:
+        # Depois do segurar, a confirmação de 1 s (mão fica na zona) já faz o papel do cooldown.
+        if self._last_exec_host is not None and trigger != "LONG_HOLD" and not self._hold_suppress:
             elapsed = (now - self._last_exec_host) * 1000
             if elapsed < s["cooldown_ms"]:
                 return "cooldown"
@@ -203,6 +274,9 @@ class MotionEngine:
         if trigger is not None:
             self._last_exec_host = self._clock()
             self._last_exec_trigger = trigger
+        if trigger == "LONG_HOLD":
+            self._hold_suppress = True  # tirar a mão depois de segurar não conta como afastar
+            self._pending_advance = None  # a entrada da mão fazia parte do segurar, não é avanço
         entry = self._record({**base, "status": status, "action": action, "context": context})
         if spec.kind == "system":
             entry["detail"] = "armed" if self.armed else "disarmed"
@@ -254,6 +328,8 @@ class MotionEngine:
             "frame_seq": self._frame_seq, "event_seq": self._event_seq, "frames": frames[-120:], "events": events[-60:],
             "signal": self.signal.snapshot.to_dict(),
             "ir": {"active": self.ir.active, "held_ms": self.ir.held_ms(self._last_ts or 0)},
+            "presence": {"held_ms": self.presence.held_ms(self._last_ts or 0), "hold_ms": self.presence.hold_ms,
+                         "fired": self.presence.fired},
             "age_ms": None if self._last_frame_host is None else round((now - self._last_frame_host) * 1000),
             "armed": self.armed, "external_enabled": self.external_enabled, "module": self.module,
             "origin": self.origin, "recording": self.recorder.status(),

@@ -309,7 +309,9 @@ def save_session_csv(records: Sequence[RawSampleRecord], path: str | Path) -> Pa
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=SAMPLE_CSV_FIELDS)
+        # Coleta por etapas grava o trecho de cada amostra; sem trechos, o CSV fica igual ao de antes.
+        fields = SAMPLE_CSV_FIELDS + (("capture_segment",) if any(r.capture_segment is not None for r in records) else ())
+        writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()
         for rec in records:
             writer.writerow(rec.to_dict())

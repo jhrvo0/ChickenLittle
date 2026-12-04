@@ -12,7 +12,7 @@ import threading
 import time
 
 CONTEXTS = ("control", "canvas", "music", "slides")
-TRIGGERS = ("APPROACH", "RETREAT", "HOLD", "IR_TAP", "IR_HOLD")
+TRIGGERS = ("APPROACH", "RETREAT", "HOLD", "LONG_HOLD", "IR_TAP", "IR_HOLD")
 
 
 @dataclass(frozen=True)

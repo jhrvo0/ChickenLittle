@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -21,6 +22,7 @@ from ml.schemas import (
     WindowSample,
 )
 from ml.training.models import (
+    EMBEDDED_FLASH_BUDGET_BYTES,
     TrainingConfig,
     build_candidate_models,
 )
@@ -29,6 +31,8 @@ from ml.training.splitter import (
     split_windows_grouped,
     windows_to_xy,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SyntheticDataContaminationError(ValueError):
@@ -60,7 +64,7 @@ def compute_embedded_selection_score(
     val_neutral_far: float | None,
     estimated_flash_bytes: int,
     estimated_sram_bytes: int,
-    max_flash_budget_bytes: int = 32768,
+    max_flash_budget_bytes: int = EMBEDDED_FLASH_BUDGET_BYTES,
     max_sram_budget_bytes: int = 4096,
 ) -> float:
     """Calcula índice multicritério para seleção TinyML no ESP32 (Seção 5 do Ciclo 5).
@@ -154,7 +158,12 @@ def train_candidate_models(
     stabilizer_config: StabilizerConfig | None = None,
     require_real_data: bool = False,
 ) -> tuple[dict[str, TrainedBundle], DatasetSplit]:
-    """Particiona os dados sem vazamento, treina os 4 modelos candidatos e calcula métricas multicritério."""
+    """Particiona os dados sem vazamento, treina os candidatos e calcula métricas multicritério.
+
+    Os candidatos vêm de `build_candidate_models`: regras, árvore de decisão, floresta aleatória e
+    MLP sempre; KNN e AdaBoost com `include_extended_candidates`; o baseline logístico com
+    `include_learned_baseline`.
+    """
     from ml.evaluation.metrics import (
         estimate_esp32_memory,
         evaluate_classification_metrics,
@@ -188,7 +197,14 @@ def train_candidate_models(
     bundles: dict[str, TrainedBundle] = {}
 
     for name, model in models.items():
-        model.fit(X_train, y_train)
+        try:
+            model.fit(X_train, y_train)
+        except ValueError as exc:
+            # Ex.: AdaBoost com tocos aborta com "worse than random" quando a classe majoritária domina
+            # (dados reais têm muito repouso). O candidato sai da comparação; os demais seguem, e o
+            # experimento registra a ausência em `skipped_models`.
+            logger.warning("Candidato %s não ajustou e ficou fora: %s", name, exc)
+            continue
         mem = estimate_esp32_memory(model, cfg.class_names)
         flash_b = int(mem.get("estimated_esp32_flash_bytes", 0))
         sram_b = int(mem.get("estimated_esp32_sram_bytes", 0))

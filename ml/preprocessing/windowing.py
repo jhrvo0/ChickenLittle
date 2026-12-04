@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from collections import Counter, defaultdict
+from itertools import groupby
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -29,6 +30,20 @@ def segment_session_windows(
         return []
 
     ordered = sorted(records, key=lambda r: (r.ts_ms, r.sample_idx))
+    # Positioning intervals are intentionally omitted. Reset the causal filter and
+    # avoid windows spanning separate captures. Older recordings have one group.
+    return [
+        window
+        for _, segment in groupby(ordered, key=lambda record: record.capture_segment)
+        for window in _segment_contiguous_windows(list(segment), cfg, keep_ambiguous_transitions)
+    ]
+
+
+def _segment_contiguous_windows(
+    ordered: Sequence[RawSampleRecord], cfg: PreprocessingConfig, keep_ambiguous_transitions: bool,
+) -> list[WindowSample]:
+    if len(ordered) < cfg.window_size:
+        return []
     sig_filter = CausalSignalFilter(cfg)
 
     filtered_dists: list[float] = []

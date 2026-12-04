@@ -244,4 +244,5 @@ def test_secure_broker_template_preserves_phase_c():
     assert all(key in conf for key in ("password_file", "acl_file", "certfile", "keyfile", "memory_limit"))
     acl = (root / "ops/iot/mosquitto-lan.acl").read_text()
     assert "pattern write motionlab/v1/devices/%u/samples" in acl
-    assert "127.0.0.1:1883:1883" in (root / "ops/mlops/compose.yaml").read_text()
+    # O broker sem TLS da stack local continua preso a 127.0.0.1; só a porta do host é configurável.
+    assert '"127.0.0.1:${MOTIONLAB_MQTT_PORT:-1883}:1883"' in (root / "ops/mlops/compose.yaml").read_text(encoding="utf-8")

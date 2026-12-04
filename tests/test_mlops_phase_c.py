@@ -111,6 +111,17 @@ def test_dashboard_proxy_uses_api_and_preserves_unavailable_state(experiment, tm
             {"ts_ms": i * 75, "distance_cm": 15, "valid_ultrasonic": True, "ir_detected": False} for i in range(10)]}
         with get("/api/ml/infer", payload) as response:
             assert json.load(response) == service.infer(payload)
+        # Monitoramento e telemetria da stack chegam ao painel pelo mesmo proxy fechado.
+        with get("/api/ml/monitor") as response:
+            monitor = json.load(response)
+            assert monitor["services"][0]["name"] == "api" and monitor["services"][0]["since_iso"]
+            assert monitor["model"]["model_sha256"] == service.model_sha256
+        with get("/api/ml/telemetry") as response:
+            assert json.load(response) == {"schema_version": 1, "status": "pending", "device_id": None, "session_id": None,
+                                           "samples": [], "physical_validation": "pending"}
+        with pytest.raises(HTTPError) as error:
+            get("/api/ml/outra-rota")
+        assert error.value.code == 404
         with pytest.raises(HTTPError) as error:
             urlopen(web.origin + "/api/ml/status", timeout=4)
         assert error.value.code == 403
@@ -146,9 +157,13 @@ def test_missing_far_does_not_receive_selection_credit():
 def test_academic_baseline_is_learned_and_preserves_existing_candidates():
     from ml.training.models import TrainingConfig, build_candidate_models
     models = build_candidate_models(TrainingConfig(include_learned_baseline=True))
-    assert set(models) == {"decision_stump_baseline", "decision_tree", "random_forest", "mlp_compact", "rule_baseline"}
-    stump = models["decision_stump_baseline"].fit([[0] * 11, [1] * 11, [2] * 11, [3] * 11] * 3, [0, 0, 1, 1] * 3)
-    assert stump.get_depth() == 1 and len(stump.classes_) == 2
+    assert set(models) == {"logistic_regression_baseline", "decision_tree", "random_forest", "mlp_compact", "rule_baseline"}
+    X = [[5.0 if i == c else 0.0 for i in range(11)] for c in range(4)] * 3
+    baseline = models["logistic_regression_baseline"].fit(X, [0, 1, 2, 3] * 3)
+    # Ao contrário de uma árvore de profundidade 1 (no máximo duas folhas), o baseline linear
+    # consegue prever as quatro classes do problema.
+    assert baseline.named_steps["scaler"] is not None
+    assert set(baseline.predict(X)) == {0, 1, 2, 3}
 
 
 def test_markdown_does_not_report_missing_far_as_zero(tmp_path):
@@ -173,3 +188,86 @@ def test_api_exposes_nullable_far_without_breaking_legacy_field(experiment, tmp_
     result = evaluation_summary(tmp_path / "runs")["synthetic"]["metrics"]["rule_baseline"]
     assert result["far_neutral"] == {"status": "pending_no_neutral_samples", "value": None, "support": 0}
     assert result["false_activation_rate_neutral"] == 0
+
+
+def test_dashboard_proxy_bounds_slow_service_lookup(monkeypatch):
+    """Com a API parada, resolver o nome do serviço pode levar segundos; o proxy não espera por isso."""
+    import time
+    from terminal.web.ml_client import MlApiClient
+
+    client = MlApiClient("http://api:8768", timeout=0.2)
+    try:
+        def slow_lookup(route, payload):
+            time.sleep(2)
+            return None
+        monkeypatch.setattr(client, "_call", slow_lookup)
+        started = time.monotonic()
+        code, body = client.request("status")
+        assert code == 503 and body["error"] == "ml_service_unavailable" and body["metrics"] is None
+        assert time.monotonic() - started < 1.5
+        # Na janela seguinte o proxy responde de imediato, sem abrir outra chamada lenta.
+        calls = []
+        monkeypatch.setattr(client, "_call", lambda route, payload: calls.append(route))
+        assert client.request("predictions")[0] == 503 and calls == []
+        # Passada a janela, volta a consultar o serviço.
+        client._down_until = 0.0
+        monkeypatch.setattr(client, "_call", lambda route, payload: (200, {"status": "ready"}))
+        assert client.request("status") == (200, {"status": "ready"})
+    finally:
+        client.close()
+
+
+def test_every_window_is_classified_and_training_sessions_are_flagged(experiment, tmp_path):
+    from ml.preprocessing.windowing import load_raw_records_from_path, preprocess_records
+    root, run = experiment
+    service = InferenceService(run / "models/best_model.joblib", predictions=tmp_path / "predictions.json")
+    service.raw_root = tmp_path / "raw"
+    seen_session = service.bundle.development_sessions[0]
+    seen_rows = [r for r in load_raw_records_from_path(root / "raw") if r.session_id == seen_session]
+    new_rows = generate_synthetic_session("new_simulated_participant", "new_session", 900)
+    for cohort, rows in (("synthetic", seen_rows), ("demo", new_rows)):
+        persist_session({"schema_version": 1, "cohort": cohort, "records": [r.to_dict() for r in rows]}, tmp_path / "raw")
+    PredictionWorker(service, tmp_path / "raw", tmp_path / "predictions.json").tick()
+    items = {p["session_id"]: p for p in service.predictions()["items"]}
+    seen, new = items[seen_session], items["new_session"]
+    # Sessão usada no treino ou na validação do modelo fica marcada: a acurácia nela é otimista.
+    assert seen["seen_in_training"] is True and new["seen_in_training"] is False
+    assert new["participant_id"] == "new_simulated_participant"
+    timeline = new["timeline"]
+    assert len(timeline["t_ms"]) == len(timeline["predicted"]) == len(timeline["expected"]) == len(timeline["confidence"]) == new["windows"]
+    assert timeline["t_ms"] == sorted(timeline["t_ms"]) and timeline["t_ms"][-1] == new["window_end_ts_ms"]
+    assert set(timeline["predicted"]) <= set(range(4)) and all(0 <= c <= 1 for c in timeline["confidence"])
+    assert new["class_names"] == list(service.bundle.class_names)
+    assert sum(new["predicted_counts"].values()) == new["windows"]
+    # Os campos de topo continuam descrevendo a última janela da sessão.
+    assert new["label"] == new["class_names"][timeline["predicted"][-1]]
+    # A acurácia conta só as janelas com rótulo dominante, as mesmas que o treino e a avaliação usam.
+    kept = preprocess_records(new_rows, service.bundle.preprocessing_config)
+    assert new["evaluated_windows"] == len(kept) < new["windows"]
+    # A linha do tempo diz quais janelas entram na conta: as de transição aparecem, mas ficam de fora.
+    assert len(timeline["evaluated"]) == new["windows"] and sum(timeline["evaluated"]) == new["evaluated_windows"]
+    hits = sum(p == e for p, e, counted in zip(timeline["predicted"], timeline["expected"], timeline["evaluated"]) if counted)
+    assert round(hits / new["evaluated_windows"], 4) == new["window_accuracy"]
+    assert 0 <= new["window_accuracy"] <= 1 and 0 <= new["window_f1_macro"] <= 1
+    # O monitor separa a medida nas sessões novas da medida que inclui sessões já vistas.
+    inference = service.monitor_summary()["inference"]
+    assert inference["sessions_predicted"] == 2 and inference["unseen_sessions"] == 1
+    assert inference["unseen_windows"] == new["evaluated_windows"]
+    assert inference["unseen_window_accuracy"] == new["window_accuracy"]
+    assert inference["evaluated_windows"] == new["evaluated_windows"] + seen["evaluated_windows"]
+
+
+def test_monitor_reports_publication_and_last_training(experiment, tmp_path):
+    root, run = experiment
+    pointer = tmp_path / "pipeline/deployment.json"
+    pointer.parent.mkdir()
+    service = InferenceService(experiments_root=root / "runs", deployment=pointer)
+    pending = service.monitor_summary()
+    assert pending["model"]["status"] == "pending" and pending["pipeline"] == {"published_at_iso": None, "last_trained": None}
+    spec = publish_experiment(run, pointer, root / "runs")
+    marker = {"dataset_sha256": spec["dataset_sha256"], "cohort": "synthetic", "experiment_id": spec["experiment_id"]}
+    (pointer.parent / "last_trained.json").write_text(json.dumps(marker), encoding="utf-8")
+    summary = service.monitor_summary()
+    assert summary["pipeline"]["published_at_iso"] and summary["pipeline"]["last_trained"] == marker
+    assert summary["model"]["model_sha256"] == spec["model_sha256"] and summary["model"]["deployment_status"] == "published"
+    assert summary["model"]["training_cohort"] == "synthetic"
