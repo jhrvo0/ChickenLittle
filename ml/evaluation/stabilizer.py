@@ -40,6 +40,7 @@ class EventStabilizer:
         self._consecutive_label: str | None = None
         self._consecutive_count: int = 0
         self._latched_label: str | None = None
+        self._neutral_count: int = 0
 
     def step(self, raw_label: str, confidence: float, ts_ms: int) -> StabilizerDecision:
         """Processa causalmente uma nova janela e retorna se o evento deve ser emitido."""
@@ -63,7 +64,9 @@ class EventStabilizer:
         if norm_label == "NEUTRAL":
             self._consecutive_count = 0
             self._consecutive_label = None
-            self._latched_label = None
+            self._neutral_count += 1
+            if self._neutral_count >= max(1, cfg.neutral_reset_windows):
+                self._latched_label = None
             return StabilizerDecision(
                 emitted_label=None,
                 raw_label="NEUTRAL",
@@ -71,6 +74,8 @@ class EventStabilizer:
                 accepted=False,
                 rejection_reason="neutral",
             )
+
+        self._neutral_count = 0
 
         # 3. Estabilização temporal
         if norm_label == self._consecutive_label:

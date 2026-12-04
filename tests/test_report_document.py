@@ -327,7 +327,8 @@ def test_committed_docx_is_the_one_generated_from_the_markdown(blocks):
 
 
 def test_real_cohort_tables_carry_the_numbers_of_the_real_experiment(blocks, tables):
-    """Tabelas 6 e 7 (dados reais) conferidas contra o experimento real e o comparativo simulado × real × misto."""
+    """Tabelas 6 a 8 (dados reais) conferidas contra o experimento real, o comparativo simulado × real × misto e a
+    calibração do estabilizador."""
     real = json.loads((ROOT / "reports/figuras-am-real/tabelas.json").read_text(encoding="utf-8"))
     manifest = json.loads((ROOT / "reports/experimento_real/manifest.json").read_text(encoding="utf-8"))
     comparison = json.loads((ROOT / "reports/experimento_real/sim2real.json").read_text(encoding="utf-8"))
@@ -379,3 +380,28 @@ def test_real_cohort_tables_carry_the_numbers_of_the_real_experiment(blocks, tab
     restored = robustness["exclusion_sensitivity"]
     assert (f"de {number(restored['with_exclusions']['mlp_compact']['mean'], 3)} a "
             f"{number(restored['segments_restored']['mlp_compact']['mean'], 3)}") in body
+    weighting = robustness["sample_weighting"]["schemes"]                     # pesos por amostra: sensibilidade
+    assert (f"({number(weighting['none']['mean_f1_macro'], 3)} para "
+            f"{number(weighting['class']['mean_f1_macro'], 3)})") in body
+    assert f"({number(weighting['class_participant']['mean_f1_macro'], 3)})" in body
+
+    # Tabela 8: estabilizador calibrado só com previsões fora do treino; teste e estresse avaliados depois.
+    from dataclasses import asdict
+    from ml.schemas import StabilizerConfig
+    stabilizer = json.loads((ROOT / "reports/experimento_real/estabilizador.json").read_text(encoding="utf-8"))
+    assert stabilizer["experiment_id"] == manifest["experiment_id"]
+    held_out = stabilizer["test_groups"] + stabilizer["stress_groups"]
+    assert not set(held_out) & set(stabilizer["development_groups"])
+    cal, frozen = stabilizer["calibration"], stabilizer["frozen_evaluation"]
+    assert cal["original"]["config"] == asdict(StabilizerConfig())             # o padrão do runtime não mudou
+    expected = [(p, cal["original"]["per_person"][p], cal["selected"]["per_person"][p]) for p in stabilizer["development_groups"]]
+    expected += [(p, frozen["original"][p], frozen["selected"][p]) for p in held_out]
+    header, rows = tables[8]
+    assert [row[0].split()[0] for row in rows] == [p for p, _, _ in expected]
+    for row, (person, before, after) in zip(rows, expected):
+        assert row[1:] == [f"{before['matched_episodes']}/{before['true_episodes']} → {after['matched_episodes']}/{after['true_episodes']}",
+                           f"{before['duplicate_activations']} → {after['duplicate_activations']}",
+                           f"{before['false_activations']} → {after['false_activations']}",
+                           f"{number(before['undue_per_min'], 1)} → {number(after['undue_per_min'], 1)}",
+                           f"{number(before['event_f1'], 2)} → {number(after['event_f1'], 2)}"], person
+    assert f"grade de {cal['configs_evaluated']} configurações" in body

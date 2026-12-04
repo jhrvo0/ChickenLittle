@@ -227,6 +227,7 @@ def evaluate_event_level(
             "duplicate_activations": 0,
             "false_activations": 0,
             "rejected_windows": 0,
+            "false_by_true_label": {},
             "event_precision": 0.0,
             "event_recall": 0.0,
             "event_f1": 0.0,
@@ -242,6 +243,7 @@ def evaluate_event_level(
     duplicate_activations_total = 0
     false_activations_total = 0
     rejected_windows_total = 0
+    false_by_true_label: dict[str, int] = defaultdict(int)
 
     stabilizer = EventStabilizer(stabilizer_config)
 
@@ -315,6 +317,7 @@ def evaluate_event_level(
                     {
                         "label": dec.emitted_label,
                         "ts_ms": w.end_ts_ms,
+                        "true_label": w.label,
                         "matched": False,
                     }
                 )
@@ -340,6 +343,10 @@ def evaluate_event_level(
         # Emissões não casadas (em NEUTRAL ou com classe invertida/errônea)
         unmatched = [e for e in emissions if not e["matched"]]
         false_activations_total += len(unmatched)
+        for e in unmatched:
+            # Rótulo verdadeiro da janela que disparou: NEUTRAL = comando com a mão em repouso;
+            # outro gesto = classe trocada ou disparo fora do episódio casado.
+            false_by_true_label[e["true_label"]] += 1
 
     # Cálculo final das métricas de evento
     total_emitted = (
@@ -366,6 +373,7 @@ def evaluate_event_level(
         "duplicate_activations": duplicate_activations_total,
         "false_activations": false_activations_total,
         "rejected_windows": rejected_windows_total,
+        "false_by_true_label": dict(sorted(false_by_true_label.items())),
         "event_precision": round(precision, 4),
         "event_recall": round(recall, 4),
         "event_f1": round(f1, 4),

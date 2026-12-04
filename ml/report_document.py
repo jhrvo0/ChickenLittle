@@ -42,7 +42,7 @@ SOURCE = ROOT / "reports/relatorio_aprendizado_maquina.md"
 TEMPLATE = ROOT / "docs/academico/sbc_template.docx"
 TEXT_WIDTH_CM = 15.0                                  # A4 menos as margens laterais de 3,0 cm
 FIGURE_WIDTH_CM = {"01_classes.png": 11.5, "03_features.png": 13.5, "04_invalid.png": 12.5, "05_correlations.png": 12.0,
-                   "painel_operacao.png": 15.0}
+                   "painel_operacao.png": 15.0, "painel_operacao_relatorio.png": 14.5}
 DEFAULT_FIGURE_WIDTH_CM = 14.5
 CAPTION_INDENT_CM = 0.8                               # recuo das legendas, dos dois lados
 CAPTION_FONT_PT = 10

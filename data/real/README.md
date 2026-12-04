@@ -17,7 +17,9 @@ O hash é o de `ml.experiment.dataset_digest`, calculado sobre os registros. As 
 
 Cada repetição tem sete etapas, sempre com um tempo de preparo (não gravado) antes da captura: repouso (10 s), aproximar (2 s), repouso (10 s), afastar (2 s), repouso (10 s), segurar a mão parada a ~15 cm (10 s) e repouso (10 s). Cada captura recebe um número de trecho (`capture_segment`): o pré-processamento recomeça o filtro em cada trecho e nenhuma janela atravessa dois trechos. O protocolo pede o sensor livre até 80 cm.
 
-O fundo visto pelo sensor no repouso mudou entre as sessões (68, 193, 91, 58, 31 e 80 cm, aproximadamente), porque a bancada foi montada em lugares diferentes.
+O fundo visto pelo sensor no repouso (mediana das leituras de repouso) mudou de pessoa para pessoa, porque a bancada foi montada em lugares diferentes: p01 193 cm, p02 68 cm, p03 91 cm, p04 58 cm, p05 31 cm e p06 79 cm.
+
+**Critério da bancada.** Os gestos acontecem até 45 cm do sensor (a zona ativa): esse é o limite operacional, e um objeto parado mais perto que isso é lido como mão. Os 80 cm do protocolo são uma recomendação, para deixar margem. p02, p04 e p06 ficaram abaixo da recomendação, mas com o fundo fora da zona ativa, e foram mantidas; a p05, com o fundo a 31 cm, dentro da zona, saiu da coorte e virou o teste de estresse.
 
 ## Exclusões (`exclusions.json`)
 
@@ -34,6 +36,8 @@ Os arquivos não são editados; o que sai da análise está listado com o motivo
 ```
 python -m ml.experiment --raw-dir data/real --cohort real --extended-models --learned-baseline --search grid --leave-one-group-out --refit-development --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db
 python -m ml.sim2real --real-dir data/real --synthetic-dir data/bootstrap --training-from data/experiments/real/<id>/manifest.json --output reports/experimento_real/sim2real.json
+python -m ml.robustness --manifest reports/experimento_real/manifest.json --real-dir data/real --synthetic-dir data/bootstrap
+python -m ml.stabilizer_calibration data/experiments/real/<id> --real-dir data/real
 ```
 
 Análise exploratória e resultados: [`notebooks/03_dados_reais.ipynb`](../../notebooks/03_dados_reais.ipynb).

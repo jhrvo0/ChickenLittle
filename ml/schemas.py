@@ -156,6 +156,9 @@ class StabilizerConfig:
     min_consecutive_windows: int = 2
     cooldown_ms: int = 700
     require_neutral_reset: bool = False
+    # Janelas NEUTRAL seguidas (com confiança) para destravar o gesto travado. 1 reproduz o
+    # comportamento original; valores maiores exigem uma saída sustentada antes de rearmar.
+    neutral_reset_windows: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
