@@ -64,9 +64,10 @@ class RawSampleRecord:
     pot_norm: float = 0.5
     data_origin: str = DataOrigin.REAL_HARDWARE.value
     captured_at_iso: str = ""
+    capture_segment: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        record = {
             "participant_id": self.participant_id,
             "session_id": self.session_id,
             "sample_idx": int(self.sample_idx),
@@ -79,6 +80,9 @@ class RawSampleRecord:
             "data_origin": self.data_origin,
             "captured_at_iso": self.captured_at_iso,
         }
+        if self.capture_segment is not None:
+            record["capture_segment"] = self.capture_segment
+        return record
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RawSampleRecord:
@@ -115,6 +119,7 @@ class RawSampleRecord:
             pot_norm=float(data.get("pot_norm", 0.5)),
             data_origin=str(data.get("data_origin", DataOrigin.REAL_HARDWARE.value)).strip(),
             captured_at_iso=str(data.get("captured_at_iso", "")).strip(),
+            capture_segment=int(data["capture_segment"]) if data.get("capture_segment") not in (None, "") else None,
         )
 
 
@@ -151,6 +156,9 @@ class StabilizerConfig:
     min_consecutive_windows: int = 2
     cooldown_ms: int = 700
     require_neutral_reset: bool = False
+    # Janelas NEUTRAL seguidas (com confiança) para destravar o gesto travado. 1 reproduz o
+    # comportamento original; valores maiores exigem uma saída sustentada antes de rearmar.
+    neutral_reset_windows: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

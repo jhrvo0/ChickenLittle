@@ -76,6 +76,15 @@ Antes de iniciar as gravações, consulte o plano estruturado da campanha direta
 .\.venv\Scripts\python.exe -m ml.collection --plan-campaign
 ```
 
+### Coleta pelo dashboard
+
+Abra **Motion Intelligence → Sinais ao vivo → Coleta guiada**, conecte a ESP32 e informe um
+identificador como `p01`. A lista mostra a ordem da sessão. O círculo e o contador indicam
+quando se posicionar e quando executar o gesto. Aproxime e afaste a mão em um movimento
+contínuo durante os 2 s de captura. Nos trechos de repouso e de mão parada, a captura dura
+10 s. A interface confirma o arquivo e o total de amostras ao concluir. Em caso de perda do
+sinal, reinicie a sessão. O botão **Avaliar** faz um replay exploratório do que foi gravado.
+
 ### 4.1 Diretrizes da Campanha (`p01..p05+`)
 
 - **Número recomendado de participantes:** **5 ou mais participantes distintos** (`p01`, `p02`, `p03`, `p04`, `p05`, ...).

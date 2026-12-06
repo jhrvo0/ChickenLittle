@@ -1,0 +1,12 @@
+SERVICE        STATE     STATUS                      IMAGE
+airflow        exited    Exited (0) 11 minutes ago   motionlab-airflow:phase-c
+airflow-init   exited    Exited (0) 16 minutes ago   motionlab-airflow:phase-c
+airflow-ui     running   Up 9 minutes (healthy)      motionlab-airflow:phase-c
+api            running   Up 9 minutes (healthy)      motionlab-runtime:phase-c
+dashboard      running   Up 16 minutes (healthy)     motionlab-runtime:phase-c
+device         running   Up 16 minutes               motionlab-runtime:phase-c
+ingest         running   Up 9 minutes (healthy)      motionlab-runtime:phase-c
+mlflow         running   Up 9 minutes (healthy)      motionlab-runtime:phase-c
+mqtt           running   Up 9 minutes (healthy)      eclipse-mosquitto:2.0.22@sha256:81a6193ae693942a3231cd3ac52875b02b7e3a19da671b2fb4b55cc874c5b279
+postgres       running   Up 9 minutes (healthy)      postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+publisher      exited    Exited (0) 16 minutes ago   motionlab-runtime:phase-c

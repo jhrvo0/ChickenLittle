@@ -401,3 +401,18 @@ def test_interchangeable_classifiers_and_unloaded_fallback(tmp_path: Path) -> No
     )
     assert rc_emb == 0
     assert "CLASSIF. |" in buf_emb.getvalue()
+
+
+def test_exported_float_literals_fit_in_float32() -> None:
+    """Pesos abaixo do menor float32 viram zero, como no compilador, em vez de um literal inválido."""
+    from ml.export.cpp_exporter import _format_float_c
+
+    # 7e-53 não existe em float32: o GCC do ESP32 recusa esse literal com -Werror.
+    assert _format_float_c(7.18185246e-53) == "0.00000000e+00f"
+    assert _format_float_c(-3.0e-60) == "-0.00000000e+00f"
+    for value in (0.1, -1.34501568, 6.04349923e-10, 825.83, 1.0e-40):
+        literal = _format_float_c(value)
+        assert literal.endswith("f")
+        assert np.float32(float(literal[:-1])) == np.float32(value)
+    with pytest.raises(ValueError, match="float32"):
+        _format_float_c(1.0e300)

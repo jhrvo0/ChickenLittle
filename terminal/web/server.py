@@ -51,6 +51,16 @@ class MotionPetServer(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         self.session.close()
+        self.ml_api.close()
+
+    def handle_error(self, request, client_address) -> None:
+        # Aba fechada ou recarregada no meio de uma resposta (polling de /api/live e /api/lab): o
+        # navegador já desligou e a escrita falha com BrokenPipe/ConnectionReset. Não é erro do
+        # servidor, então não polui o terminal; qualquer outra exceção segue o tratamento padrão.
+        import sys
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
 
 
 class MotionPetHandler(BaseHTTPRequestHandler):
@@ -104,7 +114,7 @@ class MotionPetHandler(BaseHTTPRequestHandler):
             self._json(200, self.server.session.live(_int_param(query, "f"), _int_param(query, "e")))
         elif path == "/api/lab":
             self._json(200, self.server.session.lab_state())
-        elif path in ("/api/ml/status", "/api/ml/evaluations", "/api/ml/predictions"):
+        elif path in ("/api/ml/status", "/api/ml/evaluations", "/api/ml/predictions", "/api/ml/monitor", "/api/ml/telemetry"):
             code, data = self.server.ml_api.request(path.rsplit("/", 1)[1])
             self._json(code, data)
         elif path == "/health":

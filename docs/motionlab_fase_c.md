@@ -3,6 +3,8 @@
 Data: 11/11/2026. Escopo: software com aquisição simulada. Sem COM3, coleta física, alterações de firmware ou arquivos visuais. Esta auditoria substitui o estado operacional da frente B em `motionlab_mlops.md`, que permanece como histórico.
 
 > Registro da Fase C: referências abaixo à integração visual pendente descrevem aquela entrega. A interface Motion Intelligence foi conectada posteriormente na Fase D; a integração física e as demais validações não são comprovadas por essa alteração. Consulte o [índice](README.md) e a [Fase E](motionlab_fase_e.md).
+>
+> **Registro histórico de 11/11/2026.** Baseline, modelos, busca de hiperparâmetros, números, modo do Airflow e contagens de testes e verificações desta página descrevem aquela entrega, não o estado atual. O estado vigente de Aprendizado de Máquina está em [aprendizado_maquina.md](aprendizado_maquina.md).
 
 ## Conclusão e limites da entrega
 
@@ -47,13 +49,13 @@ Contrato completo e exemplos para o frontend: [motionlab_ml_api.md](motionlab_ml
 
 | Requisito original | Classificação | Evidência / limite |
 |---|---|---|
-| Bootstrap, EDA em notebook, estatísticas e preparação justificada | Atendido | `notebooks/motionlab_bootstrap.ipynb`, gerado e executado sobre o corpus do run; lê dados, separa grupos, calcula estatísticas, explica filtro causal, flags e scaler |
+| Bootstrap, EDA em notebook, estatísticas e preparação justificada | Atendido | Na Fase C, um notebook gerado por `ml/academic_notebook.py` sobre o corpus do run. Desde 30/11 a análise está em `notebooks/01_eda_bootstrap.ipynb`, que lê o dataset versionado, separa grupos, calcula estatísticas e mostra o filtro causal, as janelas e a padronização |
 | Mínimo de cinco visualizações interpretadas | Atendido | Cinco figuras EDA de desenvolvimento, SVG/PNG, interpretações no manifesto e notebook; uma figura comparativa adicional com matrizes |
 | Holdout e validação cruzada | Atendido | Manifesto reserva participante de teste antes da EDA; GroupKFold reajusta modelos e scaler só no desenvolvimento |
 | Leave-One-Out quando aplicável | Atendido com justificativa | LOGO exclui grupo inteiro; LOO por janela sobreposta criaria dependência. Com quatro grupos de desenvolvimento, LOGO e GroupKFold podem coincidir |
 | Estabilidade, overfitting/underfitting e generalização | Atendido no cenário simulado | Notebook executa F1 de treino/validação/teste, diferenças e média/desvio dos folds; análise concreta abaixo. Transpor a discussão para o relatório/apresentação ainda é necessário |
 | Otimização e justificativa | Atendido | Busca em grade explícita de profundidades 3/5/7, somente desenvolvimento; trials e escolha registrados. Espaço limitado pelo orçamento embarcado; teste externo não escolhe hiperparâmetros |
-| Baseline treinado e justificativa | Atendido | `decision_stump_baseline`, árvore depth 1 aprendida e de baixa capacidade, com métricas; regras são referência adicional |
+| Baseline treinado e justificativa | Atendido | Na Fase C (histórico): `decision_stump_baseline`, árvore depth 1 aprendida e de baixa capacidade, com métricas; regras são referência adicional. Desde 30/11 o baseline é a regressão logística (`logistic_regression_baseline`), e a árvore depth 1 deixou de ser treinada |
 | Pelo menos três modelos distintos e métricas apropriadas | Atendido | Decision Tree, Random Forest e MLP; F1 macro, acurácia, suporte, confusão, FAR e eventos. Baseline aprendido separado |
 | Visualização comparativa e análise crítica | Atendido no cenário simulado | Matrizes e resultados do run no notebook, menor recall calculado e análise abaixo; conclusões limitadas ao gerador |
 | MLflow: parâmetros, métricas, artefatos, modelos e experimentação | Atendido | Servidor HTTP real; pai + cinco candidatos + três trials, todos FINISHED, modelos/artefatos persistidos. São nove runs dentro de `MotionLab-demo`; cohorts têm experimentos separados |

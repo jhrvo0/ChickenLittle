@@ -1,5 +1,7 @@
 # Entrega de Aprendizado de Máquina
 
+> **Registro histórico de 15/11/2026.** Esta página descreve a entrega daquela data. Números, nomes de modelos e contagens de verificações daqui não refletem o estado atual, que está em [aprendizado_maquina.md](aprendizado_maquina.md).
+
 > **Atualização em 16/11:** este documento registra a execução de 15/11 com 5 participantes. Os resultados vigentes (12 participantes, StratifiedGroupKFold, comparação estatística e relatório reescrito) estão em [aprendizado_maquina.md](aprendizado_maquina.md#resultado-de-referência-corpus-simulado-seed-42).
 
 Esta revisão foi iniciada em 15/11/2026, após os merges dos PRs #1, #2 e #3 (HEAD `51dd39d`). A branch local é `verificacao/entrega-ml`. Não houve commit, push, merge, acesso serial nem gravação da placa.
@@ -13,7 +15,7 @@ O código já contém os cinco modelos da lista (árvore, floresta, MLP, KNN e A
 ## Evidências desta execução
 
 - [Logs, manifesto e métricas](evidencias/am-2026-11-15/).
-- [Notebook executado](../notebooks/motionlab_bootstrap.ipynb).
+- Notebook executado em 15/11, gerado por `ml/academic_notebook.py`. Em 30/11 ele foi substituído por dois notebooks escritos e executados no Jupyter: [EDA e preparação](../notebooks/01_eda_bootstrap.ipynb) e [modelagem e validação](../notebooks/02_modelagem_validacao.ipynb).
 - Relatório SBC [editável](../reports/relatorio_aprendizado_maquina.docx) e [texto](../reports/relatorio_aprendizado_maquina.md). É candidato à revisão do grupo, não submissão automática. Autores foram preservados conforme o README.
 - Experimento local `20261116T021459_3b94f6f7`: 1.789 leituras, 798 janelas, cinco participantes **simulados**; treino com três, validação com um e teste com um. O ID usa UTC; o início local foi em 15/11.
 - F1-macro no teste: regras 0,5518; baseline árvore rasa 0,3342; árvore 0,7856; floresta 0,8843; MLP 0,9094; KNN 0,8375; AdaBoost 0,5951. São resultados do simulador.

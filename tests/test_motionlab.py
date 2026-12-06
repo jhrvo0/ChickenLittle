@@ -100,7 +100,8 @@ def test_ir_tap_dispatches_internal_action_of_active_module(tmp_path):
 
 def test_driver_selects_which_recognizer_controls_the_modules(tmp_path):
     engine, clock, _ = make_engine(tmp_path)
-    engine.set_module("slides")
+    # Canvas: aproximar age na hora (nos slides o avanço espera a mão sair, ver test_slides_long_hold).
+    engine.set_module("canvas")
     engine.set_armed(True)
     feed(engine, clock, [20.0] * 2)
     engine.on_device_gesture(device_event("APPROACH"), 300)
@@ -110,12 +111,12 @@ def test_driver_selects_which_recognizer_controls_the_modules(tmp_path):
     feed(engine, clock, [20.0])
     engine.on_device_gesture(device_event("APPROACH"), 400)
     e = engine.events[-1]
-    assert e["source"] == "device" and e["status"] == "dispatched" and e["action"] == "slides.next"
+    assert e["source"] == "device" and e["status"] == "dispatched" and e["action"] == "canvas.burst"
 
 
 def test_confidence_cooldown_repeat_lock_and_zone(tmp_path):
     engine, clock, _ = make_engine(tmp_path)
-    engine.set_module("slides")
+    engine.set_module("canvas")
     engine.set_armed(True)
     engine.update_settings({"driver": "device", "min_confidence": 0.8, "cooldown_ms": 900})
     feed(engine, clock, [20.0] * 2)
@@ -220,7 +221,9 @@ def test_rules_and_ml_run_side_by_side_on_the_same_frames(tmp_path):
     assert rules["confidence_meaning"].startswith("n/a")
     ml = next(r for r in engine.snapshot()["recognizers"] if r["source"] == "ml")
     if ml["available"]:
-        assert ml["origin"] == "synthetic" and ml["windows"] > 0
+        # O selo segue a origem dos dados do modelo local (data/models, fora do Git): real ou sintético.
+        expected = "real" if ml["model"]["data_origins"] == ["real_hardware"] else "synthetic"
+        assert ml["origin"] == expected and ml["windows"] > 0
     else:
         assert ml["error"]
 
@@ -266,3 +269,49 @@ def test_recording_is_aborted_when_connection_changes(tmp_path):
     feed(engine, clock, [30.0] * 5)
     engine.reset("NONE")
     assert engine.recorder.active is False and engine.recorder.last_result["ok"] is False
+
+
+
+def test_timed_capture_excludes_positioning_and_keeps_segments_separate(tmp_path):
+    from ml.preprocessing.windowing import load_raw_records_from_path, segment_session_windows
+
+    clock = Clock()
+    rec = GuidedRecorder(tmp_path, clock=clock)
+    rec.start("p01", "ESP32_HW", repeats=1, timed=True)
+    initial = rec.status()
+    assert initial["phase"] == "prepare" and initial["seconds_left"] == 3
+    assert [s["label"] for s in initial["plan"]] == [
+        "NEUTRAL", "APPROACH", "NEUTRAL", "RETREAT", "NEUTRAL", "HOLD", "NEUTRAL",
+    ]
+
+    saw_approach = False
+    for i in range(1, 1400):
+        clock.t = 100 + i * 0.07
+        state = rec.status()
+        if not state["active"]:
+            break
+        prep = state["phase"] == "prepare"
+        saw_approach |= state["label"] == "APPROACH" and not prep
+        reading = frame(123 if prep else 20, valid=prep or state["label"] != "NEUTRAL")
+        rec.on_frame(reading, 70 * i)
+    assert saw_approach and not rec.active
+    assert rec.last_result["ok"] and rec.last_result["origin"] == "real"
+    records = load_raw_records_from_path(rec.last_result["path"])
+    assert {r.capture_segment for r in records} == set(range(1, 8))
+    assert all(r.distance_cm != 123 and r.data_origin == "real_hardware" for r in records)
+    assert len([r for r in records if r.capture_segment == 1]) == pytest.approx(10 / 0.07, abs=1)
+    assert len([r for r in records if r.capture_segment == 2]) == pytest.approx(2 / 0.07, abs=1)
+    windows = segment_session_windows(records)
+    assert {w.label for w in windows} == {"NEUTRAL", "APPROACH", "RETREAT", "HOLD"}
+    assert {w.duration_ms for w in windows} == {9 * 70}
+
+
+def test_timed_capture_does_not_save_a_session_after_signal_loss(tmp_path):
+    clock = Clock()
+    rec = GuidedRecorder(tmp_path, clock=clock)
+    rec.start("p02", "ESP32_HW", repeats=1, timed=True)
+    clock.t += 1.1
+    state = rec.status()
+    assert not state["active"] and not state["last_result"]["ok"]
+    assert "Sinal interrompido" in state["last_result"]["message"]
+    assert not list(tmp_path.rglob("*.jsonl"))

@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "software_only": true,
+  "checks": [
+    {
+      "check": "api_ready_after_airflow_publication",
+      "status": "passed",
+      "experiment_id": "20261201T232044_1d9cae8e",
+      "model_sha256": "ee6ac93166f01cddf009309b538f4a8eccebe837300706f63ae13ec738d98c53"
+    },
+    {
+      "check": "evaluations_and_mlflow",
+      "status": "passed",
+      "models": [
+        "rule_baseline",
+        "decision_tree",
+        "random_forest",
+        "mlp_compact",
+        "knn",
+        "adaboost",
+        "logistic_regression_baseline"
+      ],
+      "run_id": "c1df65a0d1464569aa3ac85c8832810c",
+      "real": "pending"
+    },
+    {
+      "check": "hyperparameter_search_logged",
+      "status": "passed",
+      "experiment": "3"
+    },
+    {
+      "check": "model_registry_alias",
+      "status": "passed",
+      "registered_model": "motionlab-gesture-classifier",
+      "version": "1",
+      "alias": "producao"
+    },
+    {
+      "check": "identified_airflow_run_and_mlflow_children",
+      "status": "passed",
+      "airflow": {
+        "run_id": "manual__2026-12-01T23:20:23.848807+00:00",
+        "state": "success",
+        "tasks": {
+          "configuration": "success",
+          "ingest": "success",
+          "prepare": "success",
+          "new_data": "success",
+          "train": "success",
+          "publish": "success"
+        }
+      },
+      "finished_mlflow_children": 5,
+      "saved_models": 5,
+      "baseline_runs": [
+        "baseline-20261201T232044_1d9cae8e",
+        "logistic_regression_baseline",
+        "rule_baseline"
+      ]
+    },
+    {
+      "check": "dashboard_backend_consumes_api",
+      "status": "passed",
+      "visual_integration": "manual_review"
+    },
+    {
+      "check": "invalid_http_input_rejected",
+      "status": "passed",
+      "http_status": 400
+    },
+    {
+      "check": "http_inference_and_dashboard_proxy_match",
+      "status": "passed",
+      "label": "NEUTRAL",
+      "input_origin": "demo",
+      "trained_on": [
+        "synthetic_simulator"
+      ]
+    },
+    {
+      "check": "mqtt_duplicate_deduplicated",
+      "status": "passed",
+      "session_id": "mqtt_demo_p01_42_ed6752e2",
+      "dataset_sha256": "9137c01f0988a6073d831fc6a63fd5d35d308b159f2a6b874b515846f3ddb6cc"
+    },
+    {
+      "check": "invalid_conflicting_and_wrong_topic_mqtt_do_not_change_corpus",
+      "status": "passed"
+    },
+    {
+      "check": "new_mqtt_session_automatically_reaches_dashboard_backend",
+      "status": "passed",
+      "session_id": "verify_new_202f9da7",
+      "label": "NEUTRAL",
+      "model_sha256": "ee6ac93166f01cddf009309b538f4a8eccebe837300706f63ae13ec738d98c53"
+    },
+    {
+      "check": "every_window_of_new_session_is_classified",
+      "status": "passed",
+      "windows": 84,
+      "evaluated_windows": 81,
+      "window_accuracy": 1.0
+    },
+    {
+      "check": "simulated_device_stream_reaches_api",
+      "status": "passed",
+      "device_id": "sim_esp32_01",
+      "last_sample_idx": 5549,
+      "live_label": "APPROACH"
+    },
+    {
+      "check": "runtime_monitor_reports_services_and_flow",
+      "status": "passed",
+      "services": {
+        "api": "up",
+        "mqtt": "up",
+        "postgres": "up",
+        "mlflow": "up",
+        "airflow": "up",
+        "dashboard": "up"
+      },
+      "samples_per_second": 14.3,
+      "unseen_window_accuracy": 0.9958
+    },
+    {
+      "check": "dashboard_shows_runtime_monitoring_and_device_stream",
+      "status": "passed",
+      "services": 6,
+      "live_label": "APPROACH"
+    },
+    {
+      "check": "airflow_scheduler_and_ui_running",
+      "status": "passed",
+      "metadatabase": "healthy",
+      "scheduler": "healthy",
+      "triggerer": "healthy",
+      "dag_processor": "healthy"
+    },
+    {
+      "check": "mqtt_data_stored_in_postgres_and_read_by_airflow",
+      "status": "passed",
+      "telemetry_rows": 5576,
+      "labelled_sessions": 6,
+      "training_snapshot_source": "postgresql"
+    },
+    {
+      "check": "airflow_and_mlflow_metadata_in_postgres",
+      "status": "passed",
+      "dag_runs": 2,
+      "mlflow_experiments": 4,
+      "model_versions": 1
+    },
+    {
+      "check": "consumer_restart_preserves_idempotency",
+      "status": "passed"
+    },
+    {
+      "check": "broker_restart_reconnects_consumer",
+      "status": "passed"
+    },
+    {
+      "check": "api_failure_and_restart_preserve_dashboard_and_predictions",
+      "status": "passed"
+    },
+    {
+      "check": "runtime_monitor_detects_stopped_service",
+      "status": "passed",
+      "service": "mlflow"
+    },
+    {
+      "check": "mlflow_restart_does_not_interrupt_published_inference",
+      "status": "passed"
+    },
+    {
+      "check": "database_outage_does_not_stop_inference",
+      "status": "passed"
+    },
+    {
+      "check": "database_restart_recovers_ingestion_without_gaps",
+      "status": "passed",
+      "device_session": "boot_09319351b57f45e4502383304f389430"
+    },
+    {
+      "check": "airflow_and_mlflow_recover_after_database_restart",
+      "status": "passed"
+    }
+  ],
+  "status": "passed"
+}

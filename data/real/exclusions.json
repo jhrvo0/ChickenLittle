@@ -1,0 +1,31 @@
+{
+  "segments": [
+    {
+      "session_id": "session_p02_20261203T001426_401851",
+      "capture_segment": 6,
+      "reason": "Rotulado HOLD, mas a mão ficou fora do sensor (mediana 68 cm): a pessoa segurou no trecho seguinte."
+    },
+    {
+      "session_id": "session_p02_20261203T001426_401851",
+      "capture_segment": 7,
+      "reason": "Rotulado NEUTRAL, mas a mão ficou parada a ~14 cm: é o segurar que deveria estar no trecho 6."
+    },
+    {
+      "session_id": "session_p04_20261203T045729_089491",
+      "capture_segment": 16,
+      "reason": "Rotulado APPROACH, mas a mão saiu do cone na metade: 16 leituras de 46 a 37 cm e o resto no fundo (58-61 cm)."
+    },
+    {
+      "session_id": "session_p04_20261203T045729_089491",
+      "capture_segment": 18,
+      "reason": "Rotulado RETREAT, mas depois de 9 leituras a 7-9 cm o sensor só leu o fundo (58-59 cm): o afastamento não foi captado."
+    }
+  ],
+  "participants": [
+    {
+      "participant_id": "p05",
+      "use": "stress_test",
+      "reason": "Gravada com um objeto parado a ~31 cm, dentro da zona ativa (até 45 cm): o repouso dela é indistinguível de uma mão parada. Fora do protocolo (sensor livre até 80 cm); fica fora da coorte e é avaliada à parte como teste de estresse."
+    }
+  ]
+}

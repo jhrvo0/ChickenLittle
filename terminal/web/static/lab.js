@@ -8,18 +8,20 @@
    ESP32, mostra vazio; a demonstração é sempre rotulada. */
 (() => {
   // ================================================================== núcleo puro (testado no Node)
-  const TRIGGERS = ['APPROACH', 'RETREAT', 'HOLD', 'IR_TAP', 'IR_HOLD'];
+  const TRIGGERS = ['APPROACH', 'RETREAT', 'HOLD', 'LONG_HOLD', 'IR_TAP', 'IR_HOLD'];
   const TRIGGER_INFO = {
     APPROACH: {glyph: '↓', name: 'Aproximar', hint: 'mão vem em direção ao sensor', kind: 'gesture'},
     RETREAT: {glyph: '↑', name: 'Afastar', hint: 'mão se afasta do sensor', kind: 'gesture'},
     HOLD: {glyph: '■', name: 'Segurar', hint: 'mão parada na zona ativa', kind: 'gesture'},
+    LONG_HOLD: {glyph: '⏸', name: 'Segurar 5 s', hint: 'mão parada na zona pelo tempo ajustado', kind: 'gesture'},
     IR_TAP: {glyph: '•', name: 'Toque no IR', hint: 'cartão/dedo perto do IR por < 0,6 s', kind: 'ir'},
     IR_HOLD: {glyph: '◉', name: 'Toque longo no IR', hint: 'manter perto do IR', kind: 'ir'},
   };
   const CONTEXT_PT = {control: 'Motion Control', canvas: 'Motion Canvas', music: 'Air Music', slides: 'Air Slides'};
   const VIEWS = {
-    home: {code: '00', title: 'Início'}, control: {code: '01', title: 'Motion Control'}, canvas: {code: '02', title: 'Motion Canvas'},
-    music: {code: '03', title: 'Air Music'}, slides: {code: '04', title: 'Air Slides'}, intelligence: {code: '05', title: 'Motion Intelligence'},
+    // Motion Canvas saiu da interface (02/12): sem entrada no menu, `#canvas` cai no Início.
+    home: {code: '00', title: 'Início'}, control: {code: '01', title: 'Motion Control'},
+    music: {code: '02', title: 'Air Music'}, slides: {code: '03', title: 'Air Slides'}, intelligence: {code: '04', title: 'Motion Intelligence'},
   };
   const MAX_FRAMES = 600, MAX_EVENTS = 400;
 
@@ -148,7 +150,13 @@
     if (view === 'intelligence') setLevel(MLS.level);
     if (view === 'control') renderControl();
   }
-  window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
+  /** `#intelligence/ops` abre direto um nível do Motion Intelligence (útil em roteiros e capturas). */
+  function route(hash) {
+    const [view, level] = String(hash || '').split('/');
+    if (LEVELS.includes(level)) MLS.level = level;
+    setView(view);
+  }
+  window.addEventListener('hashchange', () => route(location.hash.slice(1)));
 
   // ================================================================== polling
   async function liveLoop() {
@@ -190,8 +198,16 @@
   }
 
   // ================================================================== sinal ao vivo / topo
+  function renderHold() {
+    // Contagem regressiva do "segurar para voltar" no Air Slides.
+    const hold = $('slide-hold'), pr = S.live && S.live.presence;
+    const counting = S.view === 'slides' && pr && !pr.fired && pr.held_ms >= 1000;
+    hold.hidden = !counting && !(S.view === 'slides' && pr && pr.fired && pr.held_ms > 0);
+    if (counting) hold.textContent = `Segure ${Math.max(0, Math.ceil((pr.hold_ms - pr.held_ms) / 1000))} s para voltar`;
+    else if (!hold.hidden) hold.textContent = 'Voltou · tire a mão';
+  }
   function renderLive() {
-    renderConnection(); renderArm();
+    renderConnection(); renderArm(); renderHold();
     const sig = S.live && S.live.signal, fresh = S.live && S.live.age_ms !== null && S.live.age_ms < 1000;
     $('readout-distance').textContent = fresh && sig && sig.filtered_cm !== null ? formatCm(sig.filtered_cm) : '—';
     const irOn = !!(fresh && S.live.ir.active);
@@ -341,7 +357,7 @@
     if (!S.lab) return;
     const store = S.lab.store, prof = editingProfile(), list = $('profile-list');
     list.replaceChildren();
-    for (const ctx of ['control', 'slides', 'canvas', 'music']) {
+    for (const ctx of ['control', 'slides', 'music']) {
       list.append(el('li', 'eyebrow', CONTEXT_PT[ctx]));
       for (const p of profilesFor(ctx)) {
         const li = el('li'), b = el('button'); b.type = 'button';
@@ -410,6 +426,7 @@
     ['min-confidence', 'min_confidence', v => v.toLocaleString('pt-BR', {minimumFractionDigits: 2})],
     ['cooldown', 'cooldown_ms', v => `${v} ms`], ['far', 'far_cm', v => `${v} cm`], ['near', 'near_cm', v => `${v} cm`],
     ['ir-hold', 'ir_hold_ms', v => `${v} ms`],
+    ['long-hold', 'long_hold_ms', v => `${(v / 1000).toLocaleString('pt-BR')} s`],
   ];
   const sliderTimers = {};
   for (const [id, keyName, fmt] of SLIDERS) {
@@ -443,7 +460,7 @@
       const li = el('li'), info = TRIGGER_INFO[e.gesture] || {name: e.gesture};
       li.append(el('span', 't', (e.t / 1000).toFixed(1) + ' s'), el('span', 'src ' + e.source, IL.srcName(e.source)),
         el('span', 'what', info.name + (e.action ? ' → ' + ((S.catalog[e.action] || {}).label || e.action) : '')),
-        el('span', 'out ' + e.status, e.status === 'rejected' ? IL.reasonText(e.reason) : e.status === 'dispatched' ? 'enviado' : 'executado'));
+        el('span', 'out ' + e.status, e.status === 'rejected' ? IL.reasonText(e.reason) : e.status === 'dispatched' ? 'enviado' : e.status === 'deferred' ? 'aguardando' : 'executado'));
       return li;
     }));
   }
@@ -486,7 +503,7 @@
     if (next !== S.slide) { S.slide = next; renderSlide(delta); } else renderSlide();
   }
   function slidesAction(action) {
-    if (action === 'slides.next') slideGo(1);
+        if (action === 'slides.next') slideGo(1);
     else if (action === 'slides.prev') slideGo(-1);
     else if (action === 'slides.blank') { S.slidesBlank = !S.slidesBlank; renderSlide(); }
   }
@@ -826,7 +843,8 @@
 
   // ================================================================== Intelligence
   const collectUI = {start: $('record-start'), stop: $('record-stop'), prompt: $('collect-prompt'), participant: $('participant'), repeats: $('repeats'),
-    label: $('prompt-label'), text: $('prompt-text'), bar: $('prompt-bar'), meta: $('prompt-meta'), result: $('collect-result'), sessions: $('collect-sessions')};
+    label: $('prompt-label'), text: $('prompt-text'), seconds: $('prompt-seconds'), ring: $('prompt-ring'), phase: $('prompt-phase'),
+    meta: $('prompt-meta'), plan: $('collect-plan'), result: $('collect-result'), sessions: $('collect-sessions')};
   function renderIntel() {
     if (!S.lab) return;
     IL.renderRecognizers($('recognizers'), S.lab);
@@ -846,8 +864,10 @@
   /* Leituras acadêmicas têm ritmo próprio: status e previsões a cada 10 s, avaliações a cada 60 s,
      só com a tela visível; em falha, só o status é consultado, a cada 30 s. Nada disso entra no polling de 70 ms. */
   const MLX = IL.ML, ML_FAST = 10000, ML_SLOW = 60000, ML_BACKOFF = 30000;
-  const MLS = {level: 'live', res: {}, data: {}, okAt: {}, triedAt: {}, busy: false, cohort: null, focus: null, query: null};
-  try { const saved = sessionStorage.getItem('motionlab.intel.level'); if (['live', 'models', 'inference'].includes(saved)) MLS.level = saved; } catch (_) {}
+  /* Operação (05.4): monitor da stack a cada 3 s e leituras do dispositivo a cada 1 s, só com esse nível aberto. */
+  const OPS_MONITOR = 3000, OPS_TELEMETRY = 1000, LEVELS = ['live', 'models', 'inference', 'ops'];
+  const MLS = {level: 'live', res: {}, data: {}, okAt: {}, triedAt: {}, busy: false, opsBusy: false, cohort: null, focus: null, query: null, session: null};
+  try { const saved = sessionStorage.getItem('motionlab.intel.level'); if (LEVELS.includes(saved)) MLS.level = saved; } catch (_) {}
   async function mlFetch(path, body) {
     const options = {headers: {'X-MotionPet-Key': key()}, cache: 'no-store'};
     if (body !== undefined) { options.method = 'POST'; options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
@@ -861,7 +881,7 @@
     if (MLS.busy || S.view !== 'intelligence' || document.hidden) return;
     const now = Date.now(), failing = !!(MLS.res.status && MLS.res.status.code !== 200);
     const fastEvery = failing ? ML_BACKOFF : ML_FAST, jobs = [];
-    if (force || now - (MLS.triedAt.status || 0) >= fastEvery) jobs.push('status', 'predictions');
+    if (force || now - (MLS.triedAt.status || 0) >= fastEvery) jobs.push('status', 'predictions', 'monitor');
     if (force || now - (MLS.triedAt.evaluations || 0) >= (MLS.data.evaluations && !failing ? ML_SLOW : fastEvery)) jobs.push('evaluations');
     if (!jobs.length) return;
     MLS.busy = true;
@@ -880,6 +900,24 @@
     renderMl();
   }
   function mlStale(name, every) { return !!(MLS.okAt[name] && MLS.res[name] && (MLS.res[name].code !== 200 || Date.now() - MLS.okAt[name] > every * 3)); }
+  async function opsPoll() {
+    if (MLS.opsBusy || S.view !== 'intelligence' || MLS.level !== 'ops' || document.hidden) return;
+    // Serviço fora do ar: uma tentativa a cada 5 s, sem rajadas.
+    const failing = !!(MLS.res.monitor && MLS.res.monitor.code !== 200), now = Date.now(), jobs = [];
+    if (now - (MLS.triedAt.telemetry || 0) >= (failing ? 5000 : OPS_TELEMETRY)) jobs.push('telemetry');
+    if (now - (MLS.triedAt.monitor || 0) >= (failing ? 5000 : OPS_MONITOR)) jobs.push('monitor');
+    if (!jobs.length) return;
+    MLS.opsBusy = true;
+    try {
+      await Promise.all(jobs.map(async name => {
+        MLS.triedAt[name] = Date.now();
+        const res = await mlFetch('/api/ml/' + name);
+        MLS.res[name] = res;
+        if (res.code === 200 && res.data) { MLS.data[name] = res.data; MLS.okAt[name] = Date.now(); }
+      }));
+    } finally { MLS.opsBusy = false; }
+    renderOps();
+  }
   function setLevel(level) {
     MLS.level = level;
     try { sessionStorage.setItem('motionlab.intel.level', level); } catch (_) {}
@@ -887,11 +925,13 @@
     for (const n of document.querySelectorAll('#view-intelligence [data-level]:not(button)')) n.hidden = n.dataset.level !== level;
     renderMl();
     if (Date.now() - (MLS.triedAt.status || 0) > 3000) mlPoll(true);
+    if (level === 'ops') opsPoll();
   }
   for (const b of document.querySelectorAll('.intel-levels .level')) b.addEventListener('click', () => setLevel(b.dataset.level));
   $('ml-service').addEventListener('click', () => mlPoll(true));
 
   function renderMl() {
+    renderOps();
     const view = MLX.serviceView(MLS.res.status), status = view.state === 'off' ? null : MLS.data.status || null;
     const staleStatus = mlStale('status', ML_FAST), now = Date.now();
     MLX.renderService($('ml-service'), view, MLS.okAt.status ? now - MLS.okAt.status : null, staleStatus);
@@ -903,8 +943,13 @@
     $('level-state-live').textContent = fresh ? (origin === 'DEMO' ? 'demonstração · ao vivo' : 'ESP32 · ao vivo') : 'sem sinal';
     $('level-state-live').dataset.on = String(fresh);
     $('level-state-models').textContent = !evals ? view.label.toLowerCase() : entry ? `${MLX.modelName(entry.selected_model)} · ${MLX.provOf(cohort).text.toLowerCase()}` : 'avaliações pendentes';
+    const ops = MLX.opsSummary(view.state === 'off' ? null : MLS.data.monitor || null);
+    $('level-state-ops').textContent = ops.text || (view.state === 'ok' ? 'aguardando o monitor' : view.label.toLowerCase());
+    $('level-state-ops').dataset.on = String(ops.on);
     const items = MLX.sortedPredictions(preds);
-    $('level-state-inference').textContent = items.length ? `${items.length} sessões · última ${new Date(items[0].generated_at_iso).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}` : preds ? 'nenhuma sessão processada' : view.label.toLowerCase();
+    // O dispositivo ao vivo é reprocessado a cada 2 s: não conta como sessão nem como "última".
+    const stored = items.filter(p => p.scope !== 'live_iot_unlabelled');
+    $('level-state-inference').textContent = stored.length ? `${stored.length} sess${stored.length === 1 ? 'ão' : 'ões'} · última ${new Date(stored[0].generated_at_iso).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}` : items.length ? 'só leituras ao vivo' : preds ? 'nenhuma sessão processada' : view.label.toLowerCase();
     const okIso = MLS.okAt.status ? new Date(MLS.okAt.status).toLocaleTimeString('pt-BR') : '';
     if (MLS.level === 'models') {
       const stale = staleStatus || mlStale('evaluations', ML_SLOW);
@@ -926,18 +971,41 @@
       }
       $('ml-focus').hidden = !(entry && entry.metrics);
       MLX.renderFocus($('ml-focus'), entry, MLS.focus, published);
-      MLX.renderTuning($('ml-tuning'), entry && entry.tuning);
-      MLX.renderPipeline($('ml-pipeline'), entry, status, view, $('ml-pipeline-title'), cohort);
+      MLX.renderGridSearch($('ml-tuning'), entry && entry.hyperparameter_search, entry && entry.tuning);
+      const storage = MLS.data.monitor && MLS.data.monitor.ingestion && MLS.data.monitor.ingestion.storage;
+      MLX.renderPipeline($('ml-pipeline'), entry, status, view, $('ml-pipeline-title'), cohort, storage && storage.engine);
     }
     if (MLS.level === 'inference') {
       const stale = staleStatus || mlStale('predictions', ML_FAST);
       MLX.renderNotice($('ml-notice-inference'), view, stale, okIso);
       $('ml-inference').dataset.stale = String(stale);
       MLX.renderInfLatest($('inf-latest'), preds, status, view);
-      MLX.renderLedger($('inf-ledger'), preds);
+      MLX.renderInferenceSummary($('inf-summary'), preds);
+      // Sessão em detalhe: a escolhida no histórico; sem escolha, a mais recente que o modelo não viu no treino.
+      const sessions = MLX.labelledSessions(preds);
+      const picked = sessions.find(p => p.session_id === MLS.session) || sessions.find(p => !p.seen_in_training) || sessions[0] || null;
+      MLX.renderSessionTimeline($('inf-timeline'), picked);
+      MLX.renderLedger($('inf-ledger'), preds, picked && picked.session_id, id => { MLS.session = id; renderMl(); });
       renderInfLive();
       MLX.renderQuery($('inf-query-result'), MLS.query);
     }
+  }
+  function renderOps() {
+    if (S.view !== 'intelligence' || MLS.level !== 'ops') return;
+    // A própria leitura do monitor diz se o serviço caiu, sem esperar o próximo /status.
+    const res = MLS.res.monitor && MLS.res.monitor.code !== 200 ? MLS.res.monitor : MLS.res.status;
+    const view = MLX.serviceView(res), off = view.state === 'off';
+    const monitor = off ? null : MLS.data.monitor || null, telemetry = off ? null : MLS.data.telemetry || null;
+    const stale = mlStale('monitor', OPS_MONITOR);
+    MLX.renderNotice($('ml-notice-ops'), view, stale, MLS.okAt.monitor ? new Date(MLS.okAt.monitor).toLocaleTimeString('pt-BR') : '');
+    $('ml-ops').dataset.stale = String(stale);
+    MLX.renderOpsDevice($('ops-device'), telemetry, monitor);
+    MLX.renderOpsServices($('ops-services'), monitor);
+    MLX.renderOpsIndicators($('ops-indicators'), monitor);
+    MLX.renderOpsPipeline($('ops-pipeline'), monitor);
+    MLX.drawTelemetry($('ops-chart'), telemetry);
+    const ops = MLX.opsSummary(monitor);
+    if (ops.text) { $('level-state-ops').textContent = ops.text; $('level-state-ops').dataset.on = String(ops.on); }
   }
   function renderInfLive() {
     const origin = S.conn && S.conn.origin, fresh = !!(S.live && S.live.age_ms !== null && S.live.age_ms < 1000);
@@ -966,7 +1034,8 @@
     mlPoll(false);
     if (S.view === 'intelligence') MLX.renderService($('ml-service'), MLX.serviceView(MLS.res.status), MLS.okAt.status ? Date.now() - MLS.okAt.status : null, mlStale('status', ML_FAST));
   }, 2000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) mlPoll(false); });
+  setInterval(opsPoll, 500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { mlPoll(false); opsPoll(); } });
   let mlResizeRaf = 0, mlWidth = 0;
   if (typeof ResizeObserver === 'function') new ResizeObserver(entries => {
     const w = Math.round(entries[0].contentRect.width); if (w === mlWidth) return; mlWidth = w;
@@ -996,6 +1065,8 @@
       if (now - S.lastHistoryRender > 400) { S.lastHistoryRender = now; IL.renderHistory($('intel-history'), S.events); }
     }
     if (S.view === 'intelligence' && MLS.level === 'inference' && now - lastIntelDraw > 400) { lastIntelDraw = now; renderInfLive(); }
+    // Redesenho periódico: acompanha o redimensionamento da janela mesmo sem leitura nova.
+    if (S.view === 'intelligence' && MLS.level === 'ops' && now - lastIntelDraw > 250) { lastIntelDraw = now; MLX.drawTelemetry($('ops-chart'), MLX.serviceView(MLS.res.status).state === 'off' ? null : MLS.data.telemetry || null); }
     const recording = !!(S.live && S.live.recording && S.live.recording.active);
     if (lastRecording && !recording && S.view === 'intelligence') labLoopOnce();
     lastRecording = recording;
@@ -1006,7 +1077,7 @@
 
   // ================================================================== início
   api('/api/experience', {value: 'lab'}).catch(() => {});
-  setView(location.hash.slice(1) || 'home');
+  route(location.hash.slice(1) || 'home');
   renderSlide();
   loadPorts(); liveLoop(); labLoop();
   requestAnimationFrame(frame);
