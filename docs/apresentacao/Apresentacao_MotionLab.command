@@ -26,7 +26,9 @@ fi
 wait_url http://127.0.0.1:8777/ "Dashboard da placa (8777)" 30
 ls /dev/cu.usbserial* >/dev/null 2>&1 && ok "Placa no USB: $(ls /dev/cu.usbserial* | head -1)" || print -P "%F{yellow}!%f Placa não encontrada: confira o cabo de dados, direto no Mac (ela conecta sozinha quando aparecer, por 30 s; depois, pela interface)"
 
-open -a "Google Chrome" "https://claude.ai/artifact/NZZ9YpzL6NYngKDMomnBYd" "http://127.0.0.1:8777/#intelligence" "http://127.0.0.1:5000/" "file:///Users/antoniopaesdeandrade/ChickenLittle/docs/apresentacao/Roteiro_Apresentacao_MotionLab.pdf"
+# Slides: o endereço fica em docs/apresentacao/.slides-url (local, fora do Git).
+SLIDES_URL=$(cat docs/apresentacao/.slides-url 2>/dev/null)
+open -a "Google Chrome" ${SLIDES_URL:+"$SLIDES_URL"} "http://127.0.0.1:8777/#intelligence" "http://127.0.0.1:5000/" "file:///Users/antoniopaesdeandrade/ChickenLittle/docs/apresentacao/Roteiro_Apresentacao_MotionLab.pdf"
 
 echo "== Airflow (8081): abre quando o primeiro treino terminar (~2 a 5 min)"
 if wait_url http://127.0.0.1:8081/api/v2/monitor/health "Airflow (8081)" 180; then open -a "Google Chrome" "http://127.0.0.1:8081/"; fi

@@ -2,3 +2,5 @@
 # Scripts que rodam dentro de containers Linux precisam de LF, mesmo em clones feitos no Windows.
 *.sh text eol=lf
 *.sql text eol=lf
+# Atalhos de duplo clique do macOS: com CRLF o zsh nao os executa.
+*.command text eol=lf
