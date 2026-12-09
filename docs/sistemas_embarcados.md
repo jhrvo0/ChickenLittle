@@ -40,7 +40,7 @@ Situação: **atendido** (há implementação e evidência), **parcial** (existe
 | **7. Dashboard envia comandos aos atuadores** | Comandos existem para o firmware pela USB (por exemplo `PERIOD`, `DIAG`), mas não há atuador | **Pendente / dúvida** (ver atuadores) |
 | **8. Protótipo** | A própria interface funcional; [capturas](capturas-motionlab/) em modo DEMO | Atendido; capturas com a placa como fonte ainda não feitas |
 | **Desempenho do modelo na placa** | Comando `DIAG` (`inf_us`, `max_inf_us`, `heap`, `min_heap`, `hwm_*`), monitor `python -m terminal.bench monitor` e [roteiro de bancada](roteiro_bancada_embarcados.md) | **Pendente**: nunca medido. O modelo atual é a MLP do experimento de referência, trocada em 01/12 |
-| **Documentação final (relatório SBC)** | [`Projeto_Embarcados_Grupo5.docx`](Projeto_Embarcados_Grupo5.docx) | **Parcial**: texto atualizado em 01/12; falta exportar o PDF pelo Word ou Google Docs e conferi-lo |
+| **Documentação final (relatório SBC)** | [`Projeto_Embarcados_Grupo5.pdf`](Projeto_Embarcados_Grupo5.pdf) | **Atendido**: 03/12, template LaTeX oficial da SBC (fonte em `relatorio_embarcados/`), com medições na placa, ensaio longo de MQTT e demonstração IPv6 |
 | **Apresentação** | Roteiro em [`indice_entrega.md`, seção 4](indice_entrega.md#4-roteiro-de-demonstração-cerca-de-10-minutos) | Pendente (12/12) |
 
 ## Dúvidas para os professores

@@ -1357,11 +1357,16 @@ def _load_or_build_engineering_bundles() -> tuple[dict[str, TrainedBundle], bool
 
 def test_tinyml_continuous_stream_parity_python_vs_cpp(fw_lib: ctypes.CDLL) -> None:
     """Alimenta sequência contínua de 96 leituras em Python e C++ verificando paridade 1:1."""
+    # O firmware do repositório leva a MLP treinada com dados reais (experimento
+    # `20261203T185532_747c47b8`, embarcada em 09/12/2026).
     assert fw_lib.fw_gesture_model_name().decode("utf-8") == "mlp_compact"
-    assert fw_lib.fw_gesture_exp_status().decode("utf-8") == "AWAITING_REAL_DATA"
-    assert fw_lib.fw_gesture_is_synthetic() is True
+    assert fw_lib.fw_gesture_exp_status().decode("utf-8") == "EVALUATED_ON_REAL_DATA"
+    assert fw_lib.fw_gesture_is_synthetic() is False
 
-    bundles, from_disk = _load_or_build_engineering_bundles()
+    # A paridade usa um bundle de engenharia e o header exportado dele, compilado à parte,
+    # para comparar Python e C++ com o mesmo modelo dos dois lados.
+    bundles, _from_disk = _load_or_build_engineering_bundles()
+    from_disk = False
     mlp_bundle = bundles["mlp_compact"]
 
     stab_cfg = StabilizerConfig(

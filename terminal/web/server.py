@@ -7,6 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
+import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from terminal.web.session import MotionPetSession
@@ -180,18 +182,52 @@ class MotionPetHandler(BaseHTTPRequestHandler):
         self._json(403, {"ok": False, "error": "Use a interface local do MotionPet."})
 
 
+_USB_SERIAL_HINTS = ("usbserial", "slab_usbtouart", "wchusbserial", "ttyusb", "ttyacm", "cp210", "ch34", "uart")
+
+
+def pick_serial_port(ports: list[dict], wanted: str) -> str | None:
+    """Porta pedida em `--serial-port`: o nome exato ou, com `auto`, a primeira USB-serial."""
+    devices = [p["device"] for p in ports if p.get("device") != "DEMO"]
+    if wanted != "auto":
+        return wanted if wanted in devices else None
+    for port in ports:
+        text = f'{port.get("device", "")} {port.get("description", "")}'.lower()
+        if port.get("device") != "DEMO" and any(hint in text for hint in _USB_SERIAL_HINTS):
+            return port["device"]
+    return None
+
+
+def autoconnect(session, wanted: str, attempts: int = 30, wait_s: float = 1.0) -> str | None:
+    """Conecta ao iniciar, tentando de novo enquanto a placa não aparece."""
+    for _ in range(attempts):
+        port = pick_serial_port(session.ports(), wanted)
+        if port:
+            try:
+                session.connect(port)
+                print(f"ESP32: conectando em {port}", flush=True)
+                return port
+            except ValueError:
+                pass
+        time.sleep(wait_s)
+    print(f"ESP32: nenhuma porta USB-serial ({wanted}) apareceu; conecte pela interface.", flush=True)
+    return None
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 somente no container; porta publicada no loopback.")
     parser.add_argument("--ml-api-url", help="Serviço ML configurado pelo operador; frontend usa /api/ml/*.")
     parser.add_argument("--demo", action="store_true", help="Disponibiliza uma demonstração identificada, sem sensores reais.")
+    parser.add_argument("--serial-port", help="Conecta a esta porta ao iniciar; 'auto' escolhe a primeira USB-serial.")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:
         parser.error("Porta inválida.")
     server = MotionPetServer(args.port, allow_demo=args.demo, host=args.host, ml_api_url=args.ml_api_url)
     print(f"MotionLab: {server.origin}/   (experiência anterior do pet: {server.origin}/legacy/)", flush=True)
     print("Feche o monitor serial antes de conectar a ESP32 pela interface. Ctrl+C encerra.", flush=True)
+    if args.serial_port:
+        threading.Thread(target=autoconnect, args=(server.session, args.serial_port), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

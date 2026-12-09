@@ -64,3 +64,11 @@ firmware/communication/iot_config.local.h
 ops/iot/local/
 data/iot/
 
+
+# LaTeX do relatório (só a fonte é versionada)
+docs/relatorio_embarcados/*.aux
+docs/relatorio_embarcados/*.log
+docs/relatorio_embarcados/*.bbl
+docs/relatorio_embarcados/*.blg
+docs/relatorio_embarcados/*.out
+docs/relatorio_embarcados/relatorio.pdf

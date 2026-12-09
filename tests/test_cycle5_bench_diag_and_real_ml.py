@@ -414,9 +414,11 @@ def test_multicriteria_selection_and_full_real_pipeline_execution(tmp_path: Path
     assert tmp_hdr.is_file()
     assert '#define TINYML_EXPERIMENTAL_STATUS            "EVALUATED_ON_REAL_DATA"' in tmp_hdr.read_text(encoding="utf-8")
 
-    # Confirma que o header oficial do repositório permaneceu honesto (`AWAITING_REAL_DATA`)
+    # O header oficial do repositório é a MLP do experimento real `20261203T185532_747c47b8`
+    # (embarcada em 09/12/2026); o teste exporta para um diretório temporário e não o sobrescreve.
     repo_hdr = (REPO_ROOT / "firmware" / "gestures" / "tinyml_model.h").read_text(encoding="utf-8")
-    assert '#define TINYML_EXPERIMENTAL_STATUS            "AWAITING_REAL_DATA"' in repo_hdr
+    assert '#define TINYML_EXPERIMENTAL_STATUS            "EVALUATED_ON_REAL_DATA"' in repo_hdr
+    assert '#define TINYML_IS_ENGINEERING_SYNTHETIC_MODEL 0' in repo_hdr
 
 
 def test_pet_launch_e2e_harness_and_diagnostic_panel_invariants(tmp_path: Path) -> None:

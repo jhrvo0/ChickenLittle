@@ -83,7 +83,7 @@ Aplicação web própria com cinco módulos: **Motion Control** (gestos → aç�
 ### 2.5 Documentação
 
 - [README](../README.md) com equipe, execução e limites
-- [Relatório final em formato SBC](Projeto_Embarcados_Grupo5.pdf) ([editável](Projeto_Embarcados_Grupo5.docx))
+- [Relatório final em formato SBC](Projeto_Embarcados_Grupo5.pdf), gerado do LaTeX em [`relatorio_embarcados/`](relatorio_embarcados/) (o `.docx` é a versão de 01/12)
 - [Matriz de requisitos de Sistemas Embarcados](sistemas_embarcados.md)
 - [Índice completo da documentação](README.md)
 
