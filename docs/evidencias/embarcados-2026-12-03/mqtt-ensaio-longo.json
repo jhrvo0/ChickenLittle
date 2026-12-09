@@ -1,0 +1,95 @@
+{
+  "kind": "mqtt_ensaio_longo",
+  "data_origin": "real_hardware",
+  "montagem": "ESP32 com firmware esp32dev + configuracao IoT local; Mosquitto 2.1.4 nativo no macOS, TLS 8883, ACL; consumidor ml.mqtt_ingestion com --allow-devices --allow-real; SQLite isolado",
+  "periodo_nominal_ms": 70,
+  "observacao": "O contador de descartes da placa coincide com as lacunas de sample_idx no banco em todas as sessoes: toda perda ocorreu na fila de 32 posicoes da placa, nenhuma entre broker e banco. Identificadores de dispositivo e sessao omitidos.",
+  "sessoes": [
+    {
+      "sessao": "boot 1",
+      "trechos": [
+        {
+          "trecho": "conexao inicial e operacao continua",
+          "inicio_local": "02/12 19:59",
+          "fim_local": "02/12 21:52",
+          "duracao_min": 113.1,
+          "amostras_recebidas": 96382,
+          "amostras_esperadas": 96986,
+          "perdidas": 604,
+          "perda_pct": 0.623,
+          "taxa_por_s": 14.21,
+          "contador_descartes_placa": [
+            0,
+            604
+          ]
+        },
+        {
+          "trecho": "reconexoes repetidas (16 reconexoes em 1,5 h)",
+          "inicio_local": "02/12 21:55",
+          "fim_local": "02/12 23:26",
+          "duracao_min": 91.4,
+          "amostras_recebidas": 2562,
+          "amostras_esperadas": 80571,
+          "perdidas": 78009,
+          "perda_pct": 96.82,
+          "taxa_por_s": 0.47,
+          "contador_descartes_placa": [
+            604,
+            78613
+          ]
+        },
+        {
+          "trecho": "operacao continua apos estabilizar",
+          "inicio_local": "02/12 23:27",
+          "fim_local": "02/12 23:40",
+          "duracao_min": 13.4,
+          "amostras_recebidas": 11514,
+          "amostras_esperadas": 12027,
+          "perdidas": 513,
+          "perda_pct": 4.265,
+          "taxa_por_s": 14.31,
+          "contador_descartes_placa": [
+            78613,
+            79126
+          ]
+        }
+      ]
+    },
+    {
+      "sessao": "boot 2",
+      "trechos": [
+        {
+          "trecho": "sessao completa, com a conexao inicial",
+          "inicio_local": "03/12 00:31",
+          "fim_local": "03/12 02:29",
+          "duracao_min": 117.9,
+          "amostras_recebidas": 101032,
+          "amostras_esperadas": 101502,
+          "perdidas": 470,
+          "perda_pct": 0.463,
+          "taxa_por_s": 14.29,
+          "contador_descartes_placa": [
+            0,
+            470
+          ]
+        },
+        {
+          "trecho": "depois de online",
+          "inicio_local": "03/12 00:32",
+          "fim_local": "03/12 02:29",
+          "duracao_min": 117.5,
+          "amostras_recebidas": 100733,
+          "amostras_esperadas": 100747,
+          "perdidas": 14,
+          "perda_pct": 0.014,
+          "taxa_por_s": 14.28,
+          "contador_descartes_placa": [
+            456,
+            470
+          ]
+        }
+      ]
+    }
+  ],
+  "total_amostras": 211490
+}

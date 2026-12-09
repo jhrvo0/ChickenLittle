@@ -1,0 +1,642 @@
+% Relatório de Sistemas Embarcados — Grupo 5 (MotionLab), no template SBC.
+% Compilar nesta pasta: pdflatex relatorio && bibtex relatorio && pdflatex relatorio && pdflatex relatorio
+% O PDF de entrega é copiado para docs/Projeto_Embarcados_Grupo5.pdf.
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx,url}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\captionsetup[subfigure]{font={sf,footnotesize},labelformat=parens,labelsep=space}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{black!35},
+  xleftmargin=4pt, xrightmargin=4pt,
+  aboveskip=4pt, belowskip=8pt,
+  showstringspaces=false,
+  extendedchars=true,
+  literate={á}{{\'a}}1 {à}{{\`a}}1 {ã}{{\~a}}1 {â}{{\^a}}1 {é}{{\'e}}1 {ê}{{\^e}}1
+           {í}{{\'i}}1 {ó}{{\'o}}1 {õ}{{\~o}}1 {ô}{{\^o}}1 {ú}{{\'u}}1 {ç}{{\c{c}}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Ç}{{\c{C}}}1 {µ}{{$\mu$}}1
+}
+
+\sloppy
+
+\title{MotionLab: interação gestual sem contato com ESP32,\\
+sensores de baixo custo e comunicação MQTT segura}
+
+\author{João Henrique R. V. de Oliveira, Antônio Jose Paes de Andrade Junior,\\
+Marco Antônio Maciel, Jorge Dias, João Pedro Rodrigues}
+
+\address{CESAR School -- Recife, PE -- Brasil\\
+Sistemas Embarcados -- Grupo 5
+\email{Repositório: github.com/jhrvo0/ChickenLittle}}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+MotionLab is a low-cost touchless gesture interface. An ESP32 running FreeRTOS
+reads an HC-SR04 ultrasonic sensor and a TCRT5000 infrared sensor every 70~ms and
+sends the samples over USB, to a web dashboard with four modules, and over Wi-Fi
+with MQTT and TLS, to a broker and a database. On the board, gesture inference
+took 374~$\mu$s (worst case 961~$\mu$s). In a two-hour run, the board delivered
+14.3 samples per second with 0.014\% loss after connecting, and every loss matched
+the board's own drop counter. Six volunteers recorded 18,505 real readings with the
+board. An MQTT-over-IPv6 demonstration ran between processes on the notebook.
+\end{abstract}
+
+\begin{resumo}
+O MotionLab é uma interface gestual sem contato e de baixo custo. Uma ESP32 com
+FreeRTOS lê um sensor ultrassônico HC-SR04 e um infravermelho TCRT5000 a cada
+70~ms e envia as amostras por USB, para um dashboard web com quatro módulos, e
+por Wi-Fi com MQTT e TLS, para um broker e um banco de dados. Na placa, a
+inferência de gestos levou 374~$\mu$s (pior caso de 961~$\mu$s). Em um ensaio de
+duas horas, a placa entregou 14,3 amostras por segundo, com 0,014\% de perda depois
+de conectada, e toda perda coincidiu com o contador de descartes da própria placa.
+Seis voluntários gravaram 18.505 leituras reais. Uma demonstração de MQTT sobre
+IPv6 rodou entre processos no notebook.
+\end{resumo}
+
+\section{Introdução}
+
+Interfaces sem contato são úteis quando tocar no equipamento é inconveniente: mãos
+ocupadas ou sujas, ambientes que exigem higiene, apresentações em que o orador está
+longe do teclado e atividades lúdicas ou de acessibilidade. Soluções comerciais
+costumam depender de câmeras ou de sensores de profundidade, que custam mais e
+levantam questões de privacidade. Este trabalho investiga até onde é possível
+chegar com dois sensores baratos e amplamente disponíveis em laboratórios de
+ensino: um sensor ultrassônico de distância e um sensor infravermelho de reflexão.
+
+O resultado é o \textbf{MotionLab}, um laboratório de interação gestual composto
+por firmware embarcado, comunicação por USB e por MQTT, um dashboard web e um
+pipeline de aprendizado de máquina. O projeto nasceu como um bichinho virtual
+controlado por gestos (MotionPet) e evoluiu para uma plataforma mais geral; a
+experiência original continua disponível como módulo legado.
+
+Os objetivos foram: (i) adquirir distância e presença com temporização
+determinística em uma ESP32; (ii) transmitir os dados ao notebook por USB, para a
+interação ao vivo, e por Wi-Fi/MQTT com autenticação e criptografia, para coleta e
+processamento; (iii) exibir os dados em tempo real em uma interface visual;
+(iv) reconhecer gestos por regras e por modelos treinados, com metodologia que
+evite vazamento de dados; e (v) registrar com honestidade o que foi validado
+fisicamente e o que foi validado apenas em software.
+
+As seções seguintes apresentam a fundamentação (Seção~\ref{sec:fund}), a
+metodologia e a arquitetura (Seção~\ref{sec:met}), os resultados
+(Seção~\ref{sec:res}), a discussão das limitações (Seção~\ref{sec:disc}), a
+conclusão (Seção~\ref{sec:conc}) e a divisão de tarefas (Seção~\ref{sec:div}).
+Trechos de código estão no Apêndice~A.
+
+\section{Fundamentação}\label{sec:fund}
+
+O HC-SR04 mede distância pelo tempo de voo de um pulso ultrassônico de 40~kHz;
+fornece um único valor escalar por leitura, com cone de abertura estreito, e por
+isso não distingue posição lateral nem pose da mão. O TCRT5000 combina um LED e um
+fototransistor infravermelhos e, no módulo usado, entrega uma saída digital de
+presença próxima. A combinação dos dois permite descrever gestos temporais de
+aproximação, afastamento e permanência, além de toques rápidos de presença.
+
+A ESP32 é um microcontrolador de dois núcleos com Wi-Fi e Bluetooth integrados
+\cite{espressif2023}. O firmware usa FreeRTOS para separar aquisição, inferência e
+comunicação em tarefas com prioridades distintas \cite{barry2016}. Para a
+comunicação em rede foi adotado o MQTT 3.1.1, protocolo publicação/assinatura leve
+padronizado pela OASIS \cite{oasis2014}, com o broker Mosquitto \cite{light2017}. O
+nível de serviço QoS~1 garante entrega pelo menos uma vez por meio de confirmações
+(PUBACK); a confidencialidade e a autenticação do servidor são obtidas com TLS
+\cite{rfc8446}. O IPv6 \cite{rfc8200} amplia o espaço de endereços e é cada vez
+mais comum em redes IoT; neste trabalho ele foi demonstrado no lado do notebook.
+
+No reconhecimento de gestos, modelos compactos como árvores de decisão, florestas
+aleatórias \cite{breiman2001} e redes neurais pequenas podem ser executados no host
+e, depois de convertidos, no próprio microcontrolador, abordagem conhecida como
+TinyML \cite{warden2019}. O treinamento usa scikit-learn \cite{pedregosa2011} e o
+rastreamento de experimentos usa MLflow \cite{zaharia2018}, orquestrado por um DAG
+do Apache Airflow \cite{airflow2024}. Como janelas temporais sobrepostas e amostras
+do mesmo participante são correlacionadas, a validação precisa agrupar os dados por
+participante e reservar o teste antes da seleção de modelos, para não superestimar
+o desempenho \cite{varma2006}.
+
+\section{Metodologia e arquitetura}\label{sec:met}
+
+\subsection{Hardware}
+
+A montagem usa uma ESP32 DevKit de 38 pinos, um HC-SR04, um TCRT5000, três
+resistores e duas meias-protoboards, alimentados pela USB do notebook
+(Figuras~\ref{fig:circuito} e~\ref{fig:fotos}). O HC-SR04 opera em 5~V; como os
+GPIOs da ESP32 suportam apenas 3,3~V, o sinal ECHO passa por um divisor resistivo
+(1~k$\Omega$ em série; 1~k$\Omega$ + 300~$\Omega$ para o terra), cuja saída nominal
+calculada é de 2,83~V, antes de chegar ao GPIO34. O TRIG é acionado pelo GPIO5. O
+TCRT5000 é alimentado em 3,3~V e sua saída digital chega ao GPIO35. Os trilhos de
+5~V e 3,3~V são separados e os terras são comuns.
+
+Um display LCD 2004 I2C foi testado em versões anteriores e retirado: em 3,3~V o
+texto ficava ilegível e, em 5~V, o barramento I2C exigiria um conversor de nível
+lógico. A interface web assumiu a função de exibição. A montagem vigente está
+registrada em uma netlist, em um diagrama Wokwi e em um guia de ligações
+versionados no repositório.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.72\textwidth]{figuras/circuito.png}
+\caption{Circuito vigente, derivado da netlist da montagem (sem LCD)}
+\label{fig:circuito}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{.48\textwidth}\centering
+\includegraphics[width=\linewidth]{figuras/montagem_conjunto.jpg}
+\caption{conjunto com os sensores}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{.48\textwidth}\centering
+\includegraphics[width=\linewidth]{figuras/montagem_esp32.jpg}
+\caption{ESP32 e divisor do ECHO}
+\end{subfigure}
+\caption{Fotografias da montagem na bancada}
+\label{fig:fotos}
+\end{figure}
+
+\subsection{Firmware}
+
+O firmware foi escrito em C++ com o framework Arduino sobre FreeRTOS e compilado
+com PlatformIO, com a versão da plataforma fixada (Espressif~32 7.0.1,
+Arduino-ESP32 2.0.17), porque o transporte MQTT depende do ESP-IDF 4.4. As tarefas
+de aplicação são fixadas no núcleo~1: a de aquisição (prioridade mais alta,
+Apêndice~A.1) dispara o ultrassom e lê o infravermelho a cada 70~ms; a de
+inferência aplica um filtro causal, mantém um buffer circular, extrai 11
+características e executa o modelo TinyML com um estabilizador de eventos
+(confiança mínima de 0,60, duas janelas consecutivas e 700~ms de bloqueio); a de
+comunicação é a única dona da UART e implementa o protocolo serial; uma tarefa de
+domínio mantém o estado do modo legado. A tarefa do LCD só é criada quando há LCD
+físico. As mensagens internas usam filas de tamanho fixo, criadas uma vez na
+inicialização, sem alocação dinâmica no caminho crítico.
+
+O comando \texttt{DIAG}, enviado pela serial, devolve em uma linha os tempos de
+aquisição e de inferência (último e máximo), a memória livre atual e mínima, a
+folga mínima da pilha de cada tarefa e os contadores de descarte das filas. É a
+fonte das medições da Seção~\ref{sec:diag}.
+
+O transporte IoT é opcional e configurado em tempo de compilação por um cabeçalho
+privado, ignorado pelo Git, com SSID, credenciais e certificado da autoridade
+certificadora. Sem esse arquivo, o firmware funciona apenas por USB. Quando
+habilitado, a tarefa de aquisição enfileira cada amostra em uma fila estática de 32
+posições com política \emph{drop-new} (descarta a amostra nova quando cheia e conta
+o descarte); uma tarefa dedicada, fixada no núcleo~0 junto da pilha Wi-Fi, mantém a
+máquina de estados de conexão Wi-Fi e MQTT e publica uma amostra por vez, só
+retirando-a da fila após o PUBACK (Apêndice~A.4). Assim, uma falha de rede nunca
+bloqueia a aquisição nem o USB.
+
+\subsection{Comunicação}
+
+\textbf{USB serial.} O protocolo JSON Lines v1 envia um objeto JSON por linha, a
+115200~baud, com envelope versionado (\texttt{v}, \texttt{seq}, \texttt{type},
+\texttt{ts\_ms}, \texttt{data}). Os tipos principais são \texttt{sensor\_frame}
+(distância, validade e IR), \texttt{gesture\_event} (classe, confiança e origem) e
+comandos do host com confirmação (ACK/ERROR) pelo número de sequência
+(Apêndice~A.2). O parser do firmware é estrito, opera em buffer fixo e rejeita
+mensagens malformadas.
+
+\textbf{Wi-Fi/MQTT.} Cada amostra é publicada com QoS~1 no tópico
+\texttt{motionlab/v1/devices/<device\_id>/samples}. O payload (Apêndice~A.3) traz
+identificador do dispositivo derivado do MAC, identificador de sessão por
+inicialização, índice da amostra, carimbo de tempo monotônico, leituras com
+validade explícita, origem declarada e contador acumulado de descartes. O broker
+Mosquitto roda no notebook (no WSL, no Windows; nativo, no macOS) somente com TLS
+na porta 8883, autenticação por usuário e senha e ACL que restringe cada
+dispositivo ao próprio tópico; conexões anônimas e sem TLS são recusadas. Um
+consumidor Python valida o esquema, remove duplicatas, só aceita origem física com
+autorização explícita e persiste as amostras em um banco SQLite isolado. Na stack
+Docker de demonstração, o mesmo tópico é alimentado por um dispositivo simulado e
+gravado em PostgreSQL. O campo \texttt{physical\_validation} é sempre
+\texttt{pending}: o dispositivo não pode atestar a própria validação.
+
+\textbf{IPv6.} Um script do projeto sobe um Mosquitto escutando somente em um
+endereço IPv6 (por padrão \texttt{::1}), com TLS, senha e ACL, conecta um
+publicador e um assinante por IPv6 com verificação do certificado e grava uma
+evidência sem segredos com a família de endereço dos sockets. A ESP32 não participa
+dessa demonstração: o firmware publica por IPv4.
+
+\subsection{Aplicação web e reconhecimento}
+
+O backend Python lê a serial, mantém a sessão e executa o \emph{MotionEngine}, que
+roda em paralelo três reconhecedores: regras determinísticas (padrão), o modelo de
+ML no host e os eventos TinyML vindos da placa. Um portão de segurança decide quais
+eventos acionam os módulos: os gestos começam pausados a cada conexão, e ações
+externas (teclas) usam um catálogo fechado, ficam desligadas a cada início e têm
+limite de 8 teclas a cada 10~s. O frontend, em HTML, CSS e JavaScript sem
+frameworks, consulta a API a cada 70~ms e oferece quatro módulos: Motion Control
+(perfis e ajustes), Air Music (notas e timbres pela distância), Air Slides
+(controle de apresentações) e Motion Intelligence (sinais ao vivo, coleta guiada,
+modelos, inferências e, no nível Operação, as leituras recebidas por MQTT). Um modo
+DEMO usa um simulador determinístico e roda sem a placa; toda tela marca a
+proveniência dos dados. A Figura~\ref{fig:arq} resume a arquitetura.
+
+No Air Slides, aproximar \emph{ou} afastar a mão avança o slide, e manter a mão
+parada na zona ativa por 5~s (ajustável de 3 a 30~s) volta exatamente um slide. A
+contagem desse ``segurar'' usa a leitura bruta dentro da zona e só é interrompida
+por uma ausência contínua maior que 1,2~s (Apêndice~A.5), porque o HC-SR04 da
+bancada produz ecos falsos mesmo com a mão parada (Seção~\ref{sec:interface}).
+Depois de voltar, o afastamento de quem tira a mão é descartado.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figuras/arquitetura.png}
+\caption{Arquitetura do MotionLab: placa física (acima) e stack de demonstração (abaixo)}
+\label{fig:arq}
+\end{figure}
+
+\subsection{Aprendizado de máquina e MLOps}
+
+As classes do contrato são NEUTRAL, APPROACH, RETREAT e HOLD. As amostras passam
+por filtro causal com estado isolado por sessão e são agrupadas em janelas, das
+quais se extraem 11 características (estatísticas de distância, velocidade,
+tendência e IR). O corpus simulado tem 12 participantes, dos quais dois são
+reservados para o teste antes de qualquer análise exploratória; a validação é
+agrupada por participante, o \emph{StandardScaler} é ajustado somente dentro de
+cada fold e um Grid Search ajusta os hiperparâmetros. Compara-se uma regressão
+logística, como baseline, com cinco famílias de modelos (árvore de decisão,
+floresta aleatória, AdaBoost, KNN e MLP compacta) e com as regras como referência
+de domínio.
+
+Em 02 e 03/12/2026 o grupo também coletou dados reais com a placa, pela coleta
+guiada da interface: cada repetição alterna repouso, aproximar, afastar e segurar,
+com contagem regressiva e trechos numerados, de modo que nenhuma janela atravessa
+dois trechos. A metodologia e os resultados com esses dados estão no relatório de
+Aprendizado de Máquina do grupo.
+
+Cada execução registra hash do corpus, código, configuração, sementes e métricas no
+MLflow. Na stack Docker, um único comando sobe broker, dispositivo simulado,
+PostgreSQL, Airflow, MLflow, API de inferência e dashboard; um DAG do Airflow
+retreina a cada 15 minutos. O modelo escolhido é exportado como cabeçalho C++,
+conferido por um teste de paridade numérica entre Python e C++ e embarcado no
+firmware.
+
+\subsection{Procedimentos de ensaio}
+
+\begin{itemize}
+\item \textbf{MQTT, 12/11/2026.} Placa real em rede Wi-Fi residencial de 2,4~GHz,
+broker no WSL do notebook, com backup integral da flash (4~MB) antes da gravação.
+Janelas de 20 a 30~s, comparando versões do firmware e períodos de aquisição, e um
+reinício breve do broker.
+\item \textbf{Medição na placa, 02/12/2026.} Firmware atual gravado e conferido
+pelo hash da gravação; consulta ao \texttt{DIAG} cerca de 13~s após o boot, sem
+IoT habilitado.
+\item \textbf{Ensaio longo de MQTT, 02 e 03/12/2026.} Firmware com IoT, broker
+Mosquitto nativo no macOS (TLS, porta 8883, ACL) e consumidor gravando em SQLite,
+deixados ligados durante a noite. As perdas foram calculadas pelas lacunas do
+índice de amostra no banco e comparadas com o contador de descartes enviado pela
+placa.
+\item \textbf{IPv6, 02/12/2026.} Script de demonstração com Mosquitto 2.1.4 no
+macOS, 20 mensagens com QoS~1.
+\item \textbf{Software, 03/12/2026.} Suíte de testes em um checkout limpo do
+repositório e compilação do firmware nas variantes sem IoT, com IoT e com LCD.
+\end{itemize}
+
+\section{Resultados}\label{sec:res}
+
+\subsection{Montagem e leitura dos sensores}
+
+A montagem da Figura~\ref{fig:fotos} opera com os dois sensores lendo
+simultaneamente, tanto pelo USB quanto pelo MQTT. Com ela foram gravadas 18.505
+leituras de seis voluntários, identificados por pseudônimos, em oito sessões. O
+sinal do ultrassom, porém, é ruidoso nesta bancada: com a mão parada, aparecem
+leituras sem eco e ecos falsos em torno de 64 e de 200~cm, e o fundo visto pelo
+sensor mudou entre as sessões conforme o lugar da montagem. Não foram feitas
+medições de tensão nem de precisão da distância, porque a equipe não dispunha de
+multímetro nem de gabarito de referência; o valor de 2,83~V no nó do divisor é
+calculado.
+
+\subsection{Desempenho na placa}\label{sec:diag}
+
+A Tabela~\ref{tab:diag} reúne a leitura do \texttt{DIAG} na ESP32. A inferência
+completa (filtro, características, MLP e estabilizador) levou 374~$\mu$s, com pior
+caso de 961~$\mu$s, bem abaixo do período de 70~ms. A aquisição ficou no limite de
+25~ms porque o sensor não recebeu eco naquele momento; esse é o pior caso
+previsto, definido pelo timeout do ultrassom. Todas as tarefas mantiveram folga de
+pilha e não houve descarte em nenhuma fila. A janela é curta (180 amostras) e foi
+medida sem o IoT habilitado.
+
+\begin{table}[ht]
+\centering
+\caption{Leitura do comando DIAG na ESP32 (02/12/2026, firmware sem IoT, 180 amostras)}
+\label{tab:diag}
+\small
+\begin{tabular}{lr}
+\toprule
+Medida & Valor \\
+\midrule
+Inferência TinyML: última / máxima & 374 / 961~$\mu$s \\
+Aquisição: última / máxima (timeout do eco) & 25.015 / 25.225~$\mu$s \\
+Memória livre: atual / mínima desde o boot & 277.236 / 272.060~bytes \\
+Folga mínima de pilha: aquisição (de 3.072) & 2.332~bytes \\
+Folga mínima de pilha: inferência / domínio / serial (de 4.096) & 2.908 / 1.500 / 2.700~bytes \\
+Descartes nas filas de inferência, envio e gestos & 0 / 0 / 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Comunicação Wi-Fi/MQTT}
+
+No primeiro ensaio (12/11), a biblioteca TLS da ESP32 recusou o certificado do
+servidor, que identificava o broker apenas pelo nome. O provisionador passou a
+gerar certificados com o endereço tanto em SAN de IP quanto em SAN de nome,
+mantendo a verificação do servidor ativa, e a placa conectou. A
+Tabela~\ref{tab:vazao} mostra a evolução da vazão nesse ensaio. Dois ajustes
+resolveram o gargalo: reduzir a espera da tarefa de rede entre a confirmação e a
+próxima publicação (de 20~ms para 1~ms por ação quando conectada) e desativar a
+economia de energia do rádio Wi-Fi (\emph{modem-sleep}), que atrasava as
+confirmações. Depois do reinício do broker, a placa voltou ao estado
+\texttt{online} sozinha.
+
+\begin{table}[ht]
+\centering
+\caption{Ensaio de 12/11/2026: amostras persistidas no banco e descartes na fila da ESP32}
+\label{tab:vazao}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Firmware e período & Janela & Amostras & Novos descartes \\
+\midrule
+Versão inicial, 70 ms & 20 s & 183 & 80 \\
+Versão inicial, 150 ms (temporário) & 25 s & 183 & 0 \\
+Polling ajustado, 70 ms & 30 s & 394 & 40 \\
+Polling ajustado, 90 ms (temporário) & 30 s & 334 & 0 \\
+Polling ajustado + sem modem-sleep, 70 ms & 30 s & 432 & 0 \\
+Mesma versão, após reinício do broker & 20 s & 291 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O ensaio longo de 02 e 03/12 (Tabela~\ref{tab:longo}) somou 211.490 amostras em
+duas inicializações da placa. Na segunda, depois de conectada, a placa sustentou
+14,28 amostras por segundo durante 117,5 minutos e perdeu 14 de 100.747 amostras
+(0,014\%). As 456 perdas do início ocorreram enquanto Wi-Fi e TLS conectavam,
+porque a fila de 32 posições enche em cerca de 2~s. Na primeira inicialização houve
+um trecho de 91 minutos com 16 reconexões sucessivas, em que só 3\% das amostras
+chegaram; o consumidor, no mesmo notebook do broker, continuou conectado, e a causa
+não foi isolada (a hipótese mais provável é a suspensão do notebook, que estava
+sem uso). Em todos os trechos, o número de amostras ausentes no banco coincidiu
+exatamente com o contador de descartes informado pela placa: as perdas aconteceram
+na fila volátil da ESP32 e nenhuma entre o broker e o banco.
+
+\begin{table}[ht]
+\centering
+\caption{Ensaio longo de MQTT (02 e 03/12/2026, período nominal de 70 ms)}
+\label{tab:longo}
+\footnotesize
+\begin{tabular}{lrrrr}
+\toprule
+Trecho (horário local) & Duração & Recebidas & Perdidas & Taxa \\
+\midrule
+Boot 1: 19h59--21h52, conexão e operação & 113 min & 96.382 & 604 (0,62\%) & 14,21/s \\
+Boot 1: 21h55--23h26, reconexões sucessivas & 91 min & 2.562 & 78.009 (96,8\%) & 0,47/s \\
+Boot 1: 23h27--23h40, após estabilizar & 13 min & 11.514 & 513 (4,3\%) & 14,31/s \\
+Boot 2: 00h32--02h29, depois de conectar & 118 min & 100.733 & 14 (0,014\%) & 14,28/s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Na demonstração de IPv6, publicador e assinante se conectaram ao broker em
+\texttt{::1} com sockets da família \texttt{AF\_INET6}, TLS~1.3 com verificação do
+certificado e senha; as 20 mensagens foram confirmadas com QoS~1 e recebidas, e a
+evidência foi gravada no repositório.
+
+\subsection{Interface em tempo real}\label{sec:interface}
+
+O dashboard exibe a distância bruta e filtrada, o estado do IR e os eventos de cada
+reconhecedor em linhas separadas, atualizados continuamente
+(Figura~\ref{fig:telas}a). As capturas foram feitas no modo DEMO e estão marcadas
+como tal; com a placa conectada, a mesma interface recebe os quadros reais pelo
+USB. No Air Slides (Figura~\ref{fig:telas}b), cada gatilho aparece com a ação que
+executa. A primeira versão do ``segurar para voltar'' contava o tempo sobre a
+distância filtrada e zerava a cada eco falso; com a placa real, a contagem nunca
+chegava ao fim. Depois da mudança para a leitura bruta com tolerância de 1,2~s, o
+gesto voltou um slide no teste com a placa, e um teste automatizado reproduz o
+padrão de ecos falsos observado.
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{.40\textwidth}\centering
+\includegraphics[width=\linewidth]{figuras/intelligence_demo.jpg}
+\caption{Motion Intelligence: sinais ao vivo}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{.57\textwidth}\centering
+\includegraphics[width=\linewidth]{figuras/air_slides_demo.jpg}
+\caption{Air Slides com o mapeamento de gestos}
+\end{subfigure}
+\caption{Capturas da interface MotionLab em modo DEMO}
+\label{fig:telas}
+\end{figure}
+
+\subsection{Avaliação dos modelos (dados sintéticos)}\label{sec:modelos}
+
+No experimento de referência, com 12 participantes simulados, a MLP compacta obteve
+F1-macro de 0,982 no teste reservado (IC~95\% de 0,955 a 1,000) e a regressão
+logística, 0,953 (0,903 a 0,988), sem diferença significativa nos folds de
+validação (Wilcoxon, $p = 0{,}578$); as demais famílias ficaram entre 0,903 e
+0,970, e as regras, em 0,546. O firmware embarca uma MLP de 32 e 16 neurônios de
+uma execução anterior do mesmo protocolo, que obteve 0,970 no mesmo teste
+reservado; exportada para C++, ela reproduziu no computador as previsões do Python
+nas 320 janelas do teste, e na placa sua inferência foi medida na
+Seção~\ref{sec:diag}. Esses números descrevem o simulador, não o desempenho físico;
+a análise completa, inclusive com os dados reais, está no relatório de
+Aprendizado de Máquina.
+
+\subsection{Verificação de software}
+
+Em 03/12/2026, em um checkout limpo do repositório no macOS, a suíte Python (828
+testes) terminou com 814 aprovados, nenhuma falha e 14 pulados, que dependem de um
+PostgreSQL de teste, do Fritzing, de bibliotecas opcionais ou do provisionamento do
+broker no Windows; os 35 testes de interface em Node.js passaram. O firmware compila
+sem avisos nas variantes sem IoT, com IoT e com LCD; sem IoT usa 17,1\% da RAM
+(56.020 bytes) e 69,5\% da flash de aplicação, e com IoT, 17,2\% e 70,8\%, a maior
+parte ocupada pelas pilhas Wi-Fi e TLS. A revisão do código antes da gravação
+encontrou e corrigiu um buffer de 384 bytes que cortava o fim da resposta do
+\texttt{DIAG}: na placa, essa resposta tem 385 caracteres.
+
+\section{Discussão e limitações}\label{sec:disc}
+
+\begin{itemize}
+\item \textbf{Dados sintéticos.} As métricas da Seção~\ref{sec:modelos} vêm de participantes
+simulados por um gerador próximo das próprias regras; elas comprovam que o pipeline
+funciona, não que os modelos generalizam para pessoas reais. Por isso, a fonte
+padrão de gestos da interface continua sendo as regras.
+\item \textbf{Sensor.} O ultrassom fornece um valor escalar e, nesta bancada, com
+ecos falsos frequentes; a interface compensa com tolerância a lacunas, mas gestos
+laterais ou de pose não podem ser distinguidos sem sensores adicionais.
+\item \textbf{Medição na placa.} A leitura do \texttt{DIAG} cobre uma janela curta e
+o firmware sem IoT; falta medir memória e pilhas com Wi-Fi e TLS ativos e sob
+gestos contínuos.
+\item \textbf{Rede.} A fila de 32 amostras é volátil: quedas longas perdem dados,
+como no trecho de reconexões sucessivas da Tabela~\ref{tab:longo}, cuja causa não
+foi isolada. O certificado inclui o IP do notebook; se o IP mudar, é preciso
+reemitir o certificado e regravar a placa, sem desativar a verificação TLS.
+\item \textbf{IPv6.} A demonstração usa processos no notebook; a ESP32 ainda
+publica por IPv4.
+\item \textbf{Consumo.} Desligar o \emph{modem-sleep} aumenta o consumo do rádio,
+o que não importa com alimentação USB, mas importaria com bateria.
+\end{itemize}
+
+\section{Conclusão e trabalhos futuros}\label{sec:conc}
+
+O MotionLab mostra que dois sensores de baixo custo e uma ESP32 são suficientes para
+uma plataforma completa de interação gestual: aquisição temporizada com FreeRTOS,
+dois caminhos de comunicação (USB para a interação ao vivo e MQTT com TLS para a
+coleta), dashboard em tempo real e um pipeline de ML reprodutível. Na placa, a
+inferência ocupa menos de 1~ms do período de 70~ms, e o ensaio longo mostrou que,
+com a rede estável, o envio por MQTT sustenta o período nominal com perda inferior
+a 0,02\%, com cada perda contabilizada pela própria placa.
+
+Como próximos passos, a equipe pretende: medir memória e pilhas com o IoT ativo e
+sob uso contínuo; repetir o ensaio longo com o notebook impedido de suspender, para
+isolar a causa das reconexões; levar o IPv6 até a ESP32; usar os dados reais
+coletados para ajustar e avaliar o modelo embarcado; e explorar alertas por
+mensagem a partir das leituras recebidas por MQTT.
+
+\section{Divisão de tarefas}\label{sec:div}
+
+\begin{table}[ht]
+\centering
+\caption{Responsabilidades dos integrantes do Grupo 5}
+\label{tab:div}
+\small
+\begin{tabular}{ll}
+\toprule
+Integrante & Responsabilidade \\
+\midrule
+João Henrique R. V. de Oliveira & Representação do grupo e coordenação \\
+Antônio Jose Paes de Andrade Junior & Hardware, sensores e montagem \\
+Marco Antônio Maciel & Aprendizado de máquina e avaliação dos modelos \\
+Jorge Dias & Interface e experiências interativas \\
+João Pedro Rodrigues & Comunicação e integração Wi-Fi/MQTT \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\clearpage
+\appendix
+\section*{Apêndice A. Trechos de código}
+
+{\raggedright\noindent\textbf{A.1. Tarefa de aquisição FreeRTOS} (\texttt{firmware/main/main.cpp}, resumida).\par}
+\begin{lstlisting}[language=C++]
+static void TaskSensorAcquire(void *param) {
+    TickType_t last_wake = xTaskGetTickCount();
+    SensorDriverContext sensor_driver = g_sensor_drv;
+    for (;;) {
+        bool stream_tx_active = true;
+        uint32_t period_ms = DEFAULT_SENSOR_PERIOD_MS;     // 70 ms
+        if (xSemaphoreTake(g_state_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
+            stream_tx_active = g_metrics.collection_active;
+            period_ms = g_metrics.sample_period_ms;
+            xSemaphoreGive(g_state_mutex);
+        }
+        SensorRawFrame frame;
+        sensors_driver_read(&sensor_driver, &frame);       // HC-SR04 + TCRT5000
+        const uint64_t now_ms64 = (uint64_t)esp_timer_get_time() / 1000ULL;
+        iot_transport_acquire(&frame, iot_extend_timestamp_ms(frame.timestamp_ms, now_ms64),
+                              sensor_driver.config.ir_enabled);   // fila IoT, sem E/S
+        bool dropped_infer = (xQueueSend(g_q_sensor_infer, &frame, 0) != pdTRUE);
+        bool dropped_tx = stream_tx_active && (xQueueSend(g_q_sensor_tx, &frame, 0) != pdTRUE);
+        /* ... métricas do DIAG protegidas pelo mutex ... */
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(period_ms));   // período fixo
+    }
+}
+\end{lstlisting}
+
+{\raggedright\noindent\textbf{A.2. Quadro serial (JSON Lines v1) recebido da ESP32 em 02/12/2026} (leitura sem eco: o timeout de 25~ms aparece em \texttt{acquire\_duration\_us}).\par}
+\begin{lstlisting}
+{"v": 1, "seq": 205, "type": "sensor_frame", "ts_ms": 12491,
+ "data": {"distance_cm": null, "ir_detected": false, "pot_norm": 0.0,
+          "valid_ultrasonic": false, "echo_duration_us": 0, "acquire_duration_us": 25016}}
+\end{lstlisting}
+
+{\raggedright\noindent\textbf{A.3. Amostra publicada pela placa por MQTT no ensaio de 02/12/2026} (tópico \texttt{motionlab/v1/devices/<device\_id>/samples}; identificadores de dispositivo e sessão substituídos).\par}
+\begin{lstlisting}
+{"schema_version":1,"kind":"sample","device_id":"esp32_112233aabbcc",
+ "session_id":"boot_001122","sample_idx":473,"ts_ms":33142,
+ "data_origin":"real_hardware","distance_cm":69.20,
+ "valid_ultrasonic":true,"ir_detected":false,"valid_ir":true,
+ "captured_at_iso":null,"clock_source":"monotonic_boot",
+ "physical_validation":"pending","dropped_total":46}
+\end{lstlisting}
+
+{\raggedright\noindent\textbf{A.4. Publicação QoS 1 na tarefa de rede} (\texttt{firmware/communication/iot\_transport.cpp}).\par}
+\begin{lstlisting}[language=C++]
+case IOT_ACK_SAMPLE:
+    portENTER_CRITICAL(&g_lock); iot_queue_ack(&g_queue); portEXIT_CRITICAL(&g_lock);
+    break;
+case IOT_PUBLISH_SAMPLE: {
+    // Uma publicação QoS 1 pendente; a amostra sai da fila só após o PUBACK.
+    const bool serialized = iot_serialize_sample(&sample, g_device, g_session,
+                                                 g_payload, sizeof(g_payload));
+    const int mid = serialized
+        ? esp_mqtt_client_publish(g_client, g_topic, g_payload, 0, 1, 0) : -1;
+    iot_connection_published(&g_connection, now_ms, mid);
+    if (mid < 0) {
+        portENTER_CRITICAL(&g_lock); g_broker_failed = true; ++g_publish_errors;
+        portEXIT_CRITICAL(&g_lock);
+    }
+    break;
+}
+\end{lstlisting}
+
+{\raggedright\noindent\textbf{A.5. ``Segurar para voltar'' tolerante a ecos falsos} (\texttt{terminal/motionlab/signals.py}).\par}
+\begin{lstlisting}[language=Python]
+class PresenceHoldTracker:
+    GAP_TOLERANCE_MS = 1200        # só uma ausência contínua maior zera a contagem
+
+    def push(self, in_zone: bool, ts_ms: int) -> list[str]:
+        """in_zone: leitura bruta válida dentro da zona ativa neste frame."""
+        if not in_zone:
+            if self._last_seen is not None and ts_ms - self._last_seen > self.GAP_TOLERANCE_MS:
+                self.reset()
+            return []
+        if self._since is None:
+            self._since = ts_ms
+        self._last_seen = ts_ms
+        if not self._fired and ts_ms - self._since >= self.hold_ms:   # 5 s por padrão
+            self._fired = True
+            return ["LONG_HOLD"]
+        return []
+\end{lstlisting}
+
+\section*{Apêndice B. Organização do repositório}
+
+\begin{table}[ht]
+\centering
+\caption{Principais diretórios do repositório}
+\label{tab:repo}
+\small
+\begin{tabular}{ll}
+\toprule
+Diretório & Conteúdo \\
+\midrule
+\texttt{firmware/} & Firmware ESP32 (FreeRTOS, PlatformIO), sensores, protocolo e IoT \\
+\texttt{terminal/} & Backend Python, MotionEngine e interface web \\
+\texttt{ml/}, \texttt{simulator/} & Pipeline de ML, API de inferência, ingestão MQTT e simulador \\
+\texttt{ops/} & Broker Mosquitto com TLS/ACL, demonstração IPv6 e stack MLOps \\
+\texttt{hardware/} & Netlists, diagrama Wokwi e guias de montagem \\
+\texttt{data/} & Dataset simulado e coorte real versionados \\
+\texttt{docs/} & Arquitetura, protocolos, evidências de ensaio e este relatório \\
+\texttt{tests/} & 828 testes Python e 35 testes de interface em Node.js \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

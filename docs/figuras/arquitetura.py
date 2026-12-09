@@ -64,7 +64,7 @@ def main():
 
     panel(ax, 1, 20, 98, 13, "NOTEBOOK (bancada)")
     box(ax, 3, 21.5, 30, 8, "Sessão + MotionEngine", "regras · ML · TinyML · portão")
-    box(ax, 38, 21.5, 34, 8, "Dashboard MotionLab", "Control · Canvas · Music · Slides · Intelligence")
+    box(ax, 38, 21.5, 34, 8, "Dashboard MotionLab", "Control · Music · Slides · Intelligence")
     box(ax, 77, 21.5, 20, 8, "Consumidor", "SQLite isolado")
     arrow(ax, (27, 36.5), (27, 29.5))
     arrow(ax, (33, 25.5), (38, 25.5), "/api/live", lxy=(35.5, 31))

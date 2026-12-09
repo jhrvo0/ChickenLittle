@@ -1,0 +1,4 @@
+# Resposta do comando DIAG da ESP32, 02/12/2026, ~13 s apos o boot
+# Firmware esp32dev (sem IoT), gravado nesse dia e conferido pelo hash da gravacao (esptool: "Hash of data verified").
+# Sensor ultrassonico sem eco no momento da leitura: acq_us no limite do timeout de 25 ms.
+diag:fw=0.5.0-cycle5,origin=ESP32_HW,pins=CANONICAL_GPIO34_PENDING_PHYSICAL_VALIDATION,acq=on,per_ms=70,acq_us=25015,max_acq_us=25225,inf_us=374,max_inf_us=961,samp=180,win=171,gest=0,rej=0,to_us=173,drop_si=0,drop_tx=0,drop_g=0,q_si=0,q_tx=1,hwm_s=2332,hwm_g=2908,hwm_p=1500,hwm_c=2700,hwm_l=0,heap=277236,min_heap=272060,nvs_w=0,mdl=mlp_compact,exp=AWAITING_REAL_DATA,mode=MOTION_PET
