@@ -1,0 +1,4 @@
+# Resposta do comando DIAG da ESP32, 09/12/2026, logo apos gravar o firmware esp32dev (sem IoT)
+# com a MLP 32x16 do experimento real 20261203T185532_747c47b8 (esptool: "Hash of data verified").
+# Sem mao na frente do sensor na maior parte da leitura (to_us = timeouts do eco).
+diag:fw=0.5.0-cycle5,origin=ESP32_HW,pins=CANONICAL_GPIO34_PENDING_PHYSICAL_VALIDATION,acq=on,per_ms=70,acq_us=4437,max_acq_us=25347,inf_us=307,max_inf_us=951,samp=184,win=175,gest=13,rej=162,to_us=147,drop_si=0,drop_tx=0,drop_g=0,q_si=0,q_tx=0,hwm_s=2332,hwm_g=2912,hwm_p=1512,hwm_c=2604,hwm_l=0,heap=210344,min_heap=206408,nvs_w=0,mdl=mlp_compact,exp=EVALUATED_ON_REAL_DATA,mode=MOTION_PET
