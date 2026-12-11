@@ -11,7 +11,7 @@
 | Origem | `real_hardware` |
 | SHA-256 do conteúdo | `666295adff018a933ef8a8c9a0f95bf0ab0e21e2b0c2ae7d077f34a4bedae669` |
 
-O hash é o de `ml.experiment.dataset_digest`, calculado sobre os registros. As pessoas participaram voluntariamente, sabendo que as leituras do sensor seriam usadas no projeto; a correspondência entre códigos e pessoas não está no repositório.
+O hash é o de `ml.experiment.dataset_digest`, calculado sobre os registros. As pessoas participaram voluntariamente, sabendo que as leituras do sensor seriam usadas no projeto. A correspondência entre códigos e pessoas fica fora do repositório.
 
 ## Protocolo de coleta
 
@@ -31,13 +31,13 @@ Os arquivos não são editados; o que sai da análise está listado com o motivo
 | p04, trechos 16 e 18 | a mão saiu do cone do sensor no meio do gesto; o resto do trecho é só o fundo |
 | p05, participante inteira | gravada com um objeto parado a ~31 cm, dentro da zona ativa: o repouso dela parece uma mão parada. Fica fora da coorte e é usada à parte como **teste de estresse** |
 
-## Como usar
+## Como reproduzir
 
-```
-python -m ml.experiment --raw-dir data/real --cohort real --extended-models --learned-baseline --search grid --leave-one-group-out --refit-development --verify-cpp --tracking-uri sqlite:///data/experiments/mlflow.db
-python -m ml.sim2real --real-dir data/real --synthetic-dir data/bootstrap --training-from data/experiments/real/<id>/manifest.json --output reports/experimento_real/sim2real.json
-python -m ml.robustness --manifest reports/experimento_real/manifest.json --real-dir data/real --synthetic-dir data/bootstrap
-python -m ml.stabilizer_calibration data/experiments/real/<id> --real-dir data/real
+O [guia do experimento real](../../reports/experimento_real/README.md#como-reproduzir) mantém os comandos de treino, robustez e calibração. Para reproduzir a Tabela 7 com o manifesto de referência, execute na raiz:
+
+```sh
+mkdir -p data/experiments
+python -m ml.sim2real --real-dir data/real --synthetic-dir data/bootstrap --training-from reports/experimento_real/manifest.json --tune compact --workers 4 --output data/experiments/sim2real.json
 ```
 
-Análise exploratória e resultados: [`notebooks/03_dados_reais.ipynb`](../../notebooks/03_dados_reais.ipynb).
+A opção `--tune compact` refaz a busca de hiperparâmetros dentro de cada rodada, com a pessoa de teste reservada. O [notebook 03](../../notebooks/03_dados_reais.ipynb) reúne a análise exploratória e os resultados.

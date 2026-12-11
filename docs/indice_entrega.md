@@ -32,9 +32,10 @@ HC-SR04 + TCRT5000 ──► ESP32 / FreeRTOS ──┬── USB · JSON Lines 
 | Código Python (aplicação, ML, MLOps) | ~22.700 linhas |
 | Firmware C++ (ESP32, FreeRTOS) | ~6.100 linhas |
 | Interface web (HTML, CSS, JS) | ~3.100 linhas |
-| Testes automatizados | 801 em Python (791 aprovados e 10 pulados, que dependem de recursos externos) e 35 de interface, sem falhas |
+| Testes automatizados | [Suíte Python e testes de interface](../README.md#testes-e-reprodutibilidade) |
 | Modelos comparados | 5 modelos, a regressão logística como baseline e as regras como referência |
-| Modelo selecionado (MLP 64×32, teste externo simulado) | F1-macro 0,982 (IC 95%: 0,955 a 1,000), zero falsos acionamentos; sem diferença significativa para o baseline |
+| Modelo embarcado (MLP 32×16, teste real em uma pessoa) | F1-macro 0,841 (IC 95% de 0,653 a 0,956), com 9,5% de falsos acionamentos por janela em repouso |
+| Modelo de referência (MLP 64×32, teste externo simulado) | F1-macro 0,982 (IC 95%: 0,955 a 1,000), zero falsos acionamentos; sem diferença significativa para o baseline |
 
 ---
 
@@ -57,7 +58,7 @@ HC-SR04 + TCRT5000 ──► ESP32 / FreeRTOS ──┬── USB · JSON Lines 
 | Tarefas FreeRTOS com prioridades e filas de tamanho fixo: quatro no núcleo 1 (aquisição, inferência, domínio e serial; a do LCD só com LCD físico) e a de rede no núcleo 0 | [`firmware/main/main.cpp`](../firmware/main/main.cpp), [arquitetura](../firmware/main/README.md) |
 | Driver dos sensores com timeout e proteção contra eco preso | [`firmware/sensors/sensors_driver.cpp`](../firmware/sensors/sensors_driver.cpp) |
 | Protocolo USB JSON Lines v1 com parser estrito, sem alocação dinâmica | [`firmware/communication/jsonl_protocol.cpp`](../firmware/communication/jsonl_protocol.cpp), [especificação](protocol.md) |
-| Classificador TinyML embarcado: a MLP 32×16 do experimento de referência anterior (`20261201T043111_071657c0`), exportada para C++ | [`firmware/gestures/`](../firmware/gestures/), [troca do modelo em 01/12](evidencias/embarcados-2026-12-01/README.md#modelo-do-experimento-final-no-firmware-bloco-2) |
+| Classificador TinyML embarcado: MLP 32×16 do experimento real `20261203T185532_747c47b8`, exportada para C++ | [Cabeçalho no firmware](../firmware/gestures/tinyml_model.h), [diagnóstico de 09/12](evidencias/embarcados-2026-12-09/diag-placa-mlp-real.txt) |
 | Wi-Fi + MQTT 3.1.1 com TLS, QoS 1 e reconexão com backoff | [`firmware/communication/iot_transport.cpp`](../firmware/communication/iot_transport.cpp), [contrato MQTT](mqtt_iot_v1.md) |
 | Build reproduzível: plataforma fixada (Espressif 32 7.0.1, Arduino-ESP32 2.0.17); RAM estática 16,9% e flash 69,5% (`esp32dev`) | [`firmware/platformio.ini`](../firmware/platformio.ini), [build de 01/12/2026](evidencias/embarcados-2026-12-01/README.md) |
 
@@ -98,20 +99,20 @@ Matriz completa da especificação × repositório: [`docs/aprendizado_maquina.m
 | Requisito | Entrega |
 |---|---|
 | Leitura do bootstrap dataset | [`data/bootstrap/motionlab_bootstrap.csv`](../data/bootstrap/README.md): 12 participantes simulados × 2 sessões, 4.303 leituras, 1.918 janelas ([gerador](../ml/collection/synthetic.py)) |
-| EDA em notebook | [`notebooks/01_eda_bootstrap.ipynb`](../notebooks/01_eda_bootstrap.ipynb), executado, com 10 visualizações interpretadas e a preparação etapa por etapa; a modelagem está em [`notebooks/02_modelagem_validacao.ipynb`](../notebooks/02_modelagem_validacao.ipynb) |
+| EDA em notebook | [`notebooks/01_eda_bootstrap.ipynb`](../notebooks/01_eda_bootstrap.ipynb), executado, com 10 visualizações interpretadas e a preparação etapa por etapa; a modelagem do bootstrap está no [notebook 02](../notebooks/02_modelagem_validacao.ipynb) e a análise da coorte real, no [notebook 03](../notebooks/03_dados_reais.ipynb) |
 | Estatísticas descritivas | Tabela dos 11 atributos (relatório, Tabela 1) |
 | Tratamento com justificativa | Valores ausentes por retenção causal e saturação, mediana e EMA, descarte de janelas ambíguas, padronização só no treino de cada fold |
-| ≥ 5 visualizações interpretadas | 9 figuras no relatório: [classes](../reports/figuras-am/01_classes.png), [traço temporal](../reports/figuras-am/02_trace.png), [atributos por classe](../reports/figuras-am/03_features.png), [leituras inválidas](../reports/figuras-am/04_invalid.png), [correlações](../reports/figuras-am/05_correlations.png), [treino × validação](../reports/figuras-am/06_ajuste.png), [F1 por participante deixado de fora](../reports/figuras-am/07_estabilidade.png), [matrizes de confusão](../reports/figuras-am/08_matrizes.png) e [arquitetura](../reports/figuras-am/09_arquitetura.png). Nos notebooks: 10 visualizações no 01 e 8 no 02 |
+| ≥ 5 visualizações interpretadas | Entre as figuras do relatório: [classes](../reports/figuras-am/01_classes.png), [traço temporal](../reports/figuras-am/02_trace.png), [atributos por classe](../reports/figuras-am/03_features.png), [leituras inválidas](../reports/figuras-am/04_invalid.png), [correlações](../reports/figuras-am/05_correlations.png), [treino × validação](../reports/figuras-am/06_ajuste.png), [F1 por participante deixado de fora](../reports/figuras-am/07_estabilidade.png), [matrizes de confusão](../reports/figuras-am/08_matrizes.png) e [arquitetura](../reports/figuras-am/09_arquitetura.png). Nos notebooks: 10 visualizações no 01 e 8 no 02 |
 
 ### 3.2 Modelagem e validação (bloco de 30%)
 
 | Requisito | Entrega |
 |---|---|
-| Holdout | 2 participantes reservados antes da EDA (320 janelas) |
-| Validação cruzada | `StratifiedGroupKFold`, 5 folds, estratificado por classe sem misturar participantes |
-| Leave-One-Out | `LeaveOneGroupOut`, 10 folds; o LOO por janela vazaria janelas sobrepostas da mesma pessoa |
+| Holdout | No simulado, 2 participantes (320 janelas). No real, p06 (1.420 janelas). A EDA usada no desenvolvimento exclui o holdout. |
+| Validação cruzada | `StratifiedGroupKFold`, 5 folds no simulado, estratificados por classe e agrupados por participante. No real, 4 folds, um por pessoa do desenvolvimento. |
+| Leave-One-Out | `LeaveOneGroupOut`, 10 folds no simulado e 4 no real. o LOO por janela vazaria janelas sobrepostas da mesma pessoa |
 | Estabilidade e ajuste | Desvio entre folds, F1 de treino × validação e diagnóstico: sobreajuste se treino − validação > 0,10; subajuste se o F1 de treino fica abaixo de 0,75 |
-| Otimização de hiperparâmetros | Grid Search em 151 combinações nas 6 famílias (os 5 modelos e o baseline), na grade completa; o retreino do Airflow usa a grade compacta, com 49 ([código](../ml/validation.py)). Nenhum vencedor ficou em borda expansível da grade |
+| Otimização de hiperparâmetros | Grid Search em 151 combinações no simulado histórico e 194 no real. O retreino do Airflow usa 49 combinações ([código](../ml/validation.py)). No real, o AdaBoost terminou em duas bordas ampliáveis. |
 | Baseline | Regressão logística, com o C ajustado na mesma busca; regras de domínio como referência |
 | ≥ 3 modelos | Árvore de decisão, Random Forest, AdaBoost, KNN e MLP |
 | Comparação crítica | Matrizes de confusão, F1 por classe, IC 95% do F1 de teste por bootstrap de blocos, teste de Friedman e Wilcoxon com correção de Holm |
@@ -128,7 +129,9 @@ Matriz completa da especificação × repositório: [`docs/aprendizado_maquina.m
 | Árvore de decisão | 0,909 | 0,916 [0,852; 0,960] | 1,8% |
 | Regras (referência) | 0,530 | 0,546 [0,479; 0,588] | 10,2% |
 
-Friedman nos 10 folds do LOGO: p = 1,7 × 10⁻⁹. A MLP tem o melhor posto médio, mas não é significativamente melhor que a regressão logística (Wilcoxon, p = 0,578) nem que o AdaBoost (p = 0,074, com Holm); supera Random Forest, KNN, árvore e regras (p = 0,012, com Holm). No teste, a diferença pareada MLP − baseline é +0,029, com IC 95% [−0,005; 0,073], que inclui zero; com 2 participantes no teste, o IC é otimista. A MLP foi selecionada pela validação e pela memória estimada; o teste não participa da escolha. Exportada para C++, ocupa cerca de 12 KB de flash (estimativa; a regressão logística ocuparia 280 bytes) e reproduz 100% das previsões do Python nas 320 janelas do teste. O firmware ainda leva a MLP 32×16 do experimento anterior.
+Friedman nos 10 folds do LOGO: p = 1,7 × 10⁻⁹. A MLP tem o melhor posto médio, mas não é significativamente melhor que a regressão logística (Wilcoxon, p = 0,578) nem que o AdaBoost (p = 0,074, com Holm); supera Random Forest, KNN, árvore e regras (p = 0,012, com Holm). No teste, a diferença pareada MLP − baseline é +0,029, com IC 95% [−0,005; 0,073], que inclui zero; com 2 participantes no teste, o IC é otimista. A MLP foi selecionada pela validação e pela memória estimada; o teste não participa da escolha. Exportada para C++, ocupa cerca de 12 KB de flash (estimativa; a regressão logística ocuparia 280 bytes) e reproduz 100% das previsões do Python nas 320 janelas do teste. O firmware inclui a MLP 32×16 da coorte real. O experimento simulado acima é a referência histórica.
+
+**Resultados reais:** a [Tabela 6 do relatório](../reports/relatorio_aprendizado_maquina.pdf) detalha o teste reservado na p06, com F1-macro de 0,841 para a MLP e 0,741 para a regressão logística. No [comparativo aninhado](../reports/experimento_real/README.md), a MLP obteve F1-macro médio de 0,628 com treino simulado, 0,863 com treino real e 0,875 com treino misto.
 
 ### 3.3 MLOps (bloco de 25%)
 
@@ -141,12 +144,12 @@ Friedman nos 10 folds do LOGO: p = 1,7 × 10⁻⁹. A MLP tem o melhor posto mé
 | Pipeline Airflow | DAG agendado a cada 15 minutos, com 6 tarefas: configuração → ingestão → preparação → há dados novos? → treino → publicação; o treino usa a grade compacta da busca (49 combinações) | [DAG](../ops/mlops/dags/motionlab_experiment.py), [execuções de 01/12](evidencias/am-2026-12-01/airflow-dag.log): na subida, sem dados novos e com retreino |
 | Integração e API | A API observa dados novos e gera previsões automaticamente | [`ml/inference_api.py`](../ml/inference_api.py), [captura](evidencias/am-2026-11-15/api-status.jpg) |
 | Dashboard | Motion Intelligence: sinais ao vivo, métricas, previsões e estado dos serviços | Capturas de 01/12: [operação](../reports/figuras-am/painel_operacao.png) e [modelos e Grid Search](evidencias/am-2026-12-01/painel-modelos.png) |
-| Docker com um comando | `docker compose up --build` na raiz | [Verificação de 01/12: 26 conferências aprovadas](evidencias/am-2026-12-01/README.md) |
+| Docker com um comando | `docker compose up --build` na raiz | [01/12: 26 conferências com falhas injetadas](evidencias/am-2026-12-01/README.md) e [03/12: 18 conferências, incluindo a referência real](evidencias/am-2026-12-03/README.md) |
 
 ### 3.4 Comunicação (bloco de 20%)
 
 - Relatório no template SBC: [PDF](../reports/relatorio_aprendizado_maquina.pdf), [editável](../reports/relatorio_aprendizado_maquina.docx) e [texto](../reports/relatorio_aprendizado_maquina.md)
-- Figuras e tabelas geradas por código a partir do experimento ([`ml/report_assets.py`](../ml/report_assets.py)), sem números digitados à mão
+- Figuras e dados das tabelas gerados por código a partir dos experimentos ([`ml/report_assets.py`](../ml/report_assets.py)). Os valores transcritos para o Markdown são comparados com as saídas versionadas pelos [testes do relatório](../tests/test_report_document.py).
 
 ---
 
@@ -157,7 +160,7 @@ Friedman nos 10 folds do LOGO: p = 1,7 × 10⁻⁹. A MLP tem o melhor posto mé
 3. **Pipeline (3 min):** `docker compose up --build`; sessão chegando pelo MQTT, DAG com as 6 tarefas concluídas no Airflow.
 4. **MLflow (2 min):** os três experimentos (baselines, comparação dos 5 modelos e Grid Search), um run da busca e o modelo no Model Registry.
 5. **Inferência (1 min):** `/v1/status` da API e as previsões no Motion Intelligence.
-6. **Resultados (1 min):** tabela do teste externo com o IC 95%, matriz de confusão da MLP e o teste estatístico, em que a MLP não se separa do baseline.
+6. **Resultados (1 min):** abrir a coorte real, mostrar F1-macro de 0,841 na p06 e explicar o comparativo aninhado entre treino simulado, real e misto.
 
 Para reproduzir tudo a partir de um clone: [README › Instalação e execução](../README.md#instalação-e-execução).
 
@@ -165,9 +168,9 @@ Para reproduzir tudo a partir de um clone: [README › Instalação e execução
 
 ## 5. Limitações conhecidas e próximos passos
 
-- **Dados reais:** os modelos foram treinados e avaliados com dados simulados. A coleta com participantes reais está planejada ([guia de coleta](real_data_collection_guide.md)), com os participantes de teste reservados antes da análise.
-- **Incerteza do teste:** com 2 participantes no teste, o IC 95% do F1 mede a variação entre episódios desses participantes, não entre pessoas, e é otimista.
-- **Modelo novo ainda não embarcado:** a MLP 64×32 do experimento de referência atual ainda não foi copiada para o firmware, que leva a MLP 32×16 do experimento anterior (`20261201T043111_071657c0`).
-- **Desempenho na placa:** o firmware com a MLP 32×16 do experimento de referência anterior compila (01/12/2026), mas ainda não foi gravado. Latência de inferência, memória livre e folga das pilhas na ESP32 continuam sem medição; a paridade Python/C++ foi verificada só no computador. A ferramenta e o passo a passo para medir estão prontos ([roteiro de bancada](roteiro_bancada_embarcados.md)).
+- **Dados reais:** seis pessoas participaram da coleta guiada. p01 a p04 entram no desenvolvimento, p06 fica para o teste reservado e p05 é o teste de estresse. A amostra é pequena para estimar a generalização a novos usuários.
+- **Incerteza do teste:** o bootstrap por episódios usa duas pessoas no teste simulado e uma no real. Os intervalos descrevem a variação entre episódios dos participantes observados.
+- **Estabilizador:** a recalibração elevou o F1 por episódio de 0,36 para 0,73 na p06 em avaliação offline. O sistema em execução usa a configuração original.
+- **Desempenho na placa:** a MLP real foi gravada em 09/12. O [diagnóstico](evidencias/embarcados-2026-12-09/diag-placa-mlp-real.txt) registrou 307 µs de inferência e máximo de 951 µs em um ensaio curto. A paridade Python/C++ foi medida no computador.
 - **Rede:** ensaios longos (10 min), com quedas do broker e do Wi-Fi e com reinício da placa, ainda não foram realizados. O efeito de mover a tarefa de rede para o núcleo 0 (revisão de 12/11) não foi medido. Para IPv6 há uma demonstração entre processos no notebook (`ops/iot/ipv6_demo.py`), ainda não executada com IPv6.
 - **Atuador físico:** os gestos acionam música, desenho e slides no computador; não há atuador na placa. Se o enunciado exigir, há um [plano de LED comandado pelo dashboard](plano_atuador_led.md).
