@@ -981,9 +981,7 @@
       $('ml-inference').dataset.stale = String(stale);
       MLX.renderInfLatest($('inf-latest'), preds, status, view);
       MLX.renderInferenceSummary($('inf-summary'), preds);
-      // Sessão em detalhe: a escolhida no histórico; sem escolha, a mais recente que o modelo não viu no treino.
-      const sessions = MLX.labelledSessions(preds);
-      const picked = sessions.find(p => p.session_id === MLS.session) || sessions.find(p => !p.seen_in_training) || sessions[0] || null;
+      const picked = MLX.pickInferenceSession(preds, MLS.session);
       MLX.renderSessionTimeline($('inf-timeline'), picked);
       MLX.renderLedger($('inf-ledger'), preds, picked && picked.session_id, id => { MLS.session = id; renderMl(); });
       renderInfLive();

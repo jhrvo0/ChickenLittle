@@ -610,9 +610,16 @@
     root.replaceChildren(box);
   }
 
+  function ledgerPredictions(preds) {
+    const items = sortedPredictions(preds);
+    const real = items.filter(p => p.input_origin === 'real');
+    const other = items.filter(p => p.input_origin !== 'real');
+    return real.concat(other.slice(0, Math.max(0, 40 - real.length)));
+  }
+
   function renderLedger(body, preds, selectedId, onPick) {
-    const items = sortedPredictions(preds), rows = [];
-    for (const p of items.slice(0, 40)) {
+    const rows = [];
+    for (const p of ledgerPredictions(preds)) {
       const tr = el('tr');
       // Sessão rotulada: a linha abre a linha do tempo com todas as janelas.
       if (onPick && p.scope === 'last_window_of_session' && p.timeline) {
@@ -850,6 +857,13 @@
   // ---------------------------------------------------------------- 05.3 · sessão em detalhe (todas as janelas)
   /** Sessões rotuladas com linha do tempo, mais recentes primeiro. Pura. */
   function labelledSessions(preds) { return sortedPredictions(preds).filter(p => p.scope === 'last_window_of_session' && p.timeline && Array.isArray(p.timeline.predicted)); }
+  function pickInferenceSession(preds, selectedId) {
+    const sessions = labelledSessions(preds);
+    return sessions.find(p => p.session_id === selectedId)
+      || sessions.find(p => p.input_origin === 'real' && p.seen_in_training === false && !p.stress_test)
+      || sessions.find(p => !p.seen_in_training) || sessions[0] || null;
+  }
+
   /** Acerto por janela separado entre sessões novas e sessões que o modelo viu no treino. Pura. */
   function inferenceSummary(preds) {
     const groups = {unseen: {sessions: 0, windows: 0, hits: 0}, seen: {sessions: 0, windows: 0, hits: 0},
@@ -998,7 +1012,7 @@
 
   const MLLib = {serviceView, pickCohort, sortedPredictions, samplesFromFrames, inferOrigin, provOf, ageText, shortHash, modelName, cohortCaption,
     renderService, renderNotice, renderPublished, renderHeadline, renderCohorts, renderCompare, renderFocus, renderTuning, renderPipeline,
-    renderInfLatest, renderInfLive, renderQuery, renderLedger,
+    renderInfLatest, renderInfLive, renderQuery, renderLedger, ledgerPredictions, pickInferenceSession,
     opsServices, opsSummary, opsIndicators, opsPipeline, telemetryAge, sinceText, labelledSessions, inferenceSummary, timelineView, gridSearchView,
     renderOpsServices, renderOpsIndicators, renderOpsPipeline, renderOpsDevice, drawTelemetry, renderInferenceSummary, renderSessionTimeline, renderGridSearch};
 

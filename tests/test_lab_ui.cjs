@@ -183,6 +183,28 @@ test('Inferências: acerto separado por sessão nova ou vista; transição fica 
   assert.equal(ML.timelineView(old).misses, 1);
 });
 
+test('Inferências: sessões reais aparecem mesmo com mais de 40 previsões DEMO recentes', () => {
+  const {ledgerPredictions, pickInferenceSession} = load().IntelLib.ML;
+  const session = (id, origin, day, seen, stress = false) => ({
+    session_id: id, input_origin: origin, scope: 'last_window_of_session',
+    generated_at_iso: `2026-12-${day}T12:00:00Z`, timeline: {predicted: [0]},
+    seen_in_training: seen, stress_test: stress,
+  });
+  const demo = Array.from({length: 50}, (_, i) => session(`demo-${i}`, 'demo', '11', false));
+  const real = Array.from({length: 5}, (_, i) => session(`treino-${i}`, 'real', '06', true));
+  real.push(session('estresse', 'real', '07', false, true),
+    session('p06-1', 'real', '03', false), session('p06-2', 'real', '04', false));
+  const preds = {items: [...demo, ...real]};
+
+  const ledger = ledgerPredictions(preds);
+  assert.equal(ledger.length, 40);
+  assert.equal(ledger.slice(0, 8).every(p => p.input_origin === 'real'), true);
+  assert.equal(ledger.slice(8).every(p => p.input_origin === 'demo'), true);
+  assert.equal(pickInferenceSession(preds, null).session_id, 'p06-2');
+  assert.equal(pickInferenceSession(preds, 'demo-0').session_id, 'demo-0');
+  assert.equal(pickInferenceSession({items: demo}, null).session_id, 'demo-0');
+});
+
 test('Grid Search: todas as combinações por modelo e a escolhida; experimento sem busca cai no ajuste antigo', () => {
   const ML = load().IntelLib.ML;
   const search = {status: 'evaluated', method: 'grid', caveat: 'Seleção na CV de desenvolvimento.', models: {
